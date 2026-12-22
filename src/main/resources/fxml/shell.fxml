@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.layout.*?>
+<BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="vn.salespro.controller.MainController" styleClass="app-root">
+ <left><VBox fx:id="sidebar" prefWidth="238" styleClass="sidebar"/></left>
+ <top><HBox fx:id="topbar" styleClass="topbar"/></top>
+ <center><StackPane fx:id="content" styleClass="content-area"/></center>
+</BorderPane>

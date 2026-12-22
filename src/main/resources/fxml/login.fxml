@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.Insets?><?import javafx.scene.control.*?><?import javafx.scene.layout.*?>
+<StackPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="vn.salespro.controller.LoginController" styleClass="login-root">
+ <HBox maxWidth="920" maxHeight="540" styleClass="login-card">
+  <VBox prefWidth="400" alignment="CENTER_LEFT" spacing="20" styleClass="login-brand"><padding><Insets top="52" right="42" bottom="52" left="42"/></padding>
+   <Label text="SALES PRO" styleClass="brand-logo"/><Label text="Vận hành kinh doanh&#10;trong tầm tay." styleClass="brand-title" wrapText="true"/><Label text="Bán hàng · Kho · Khách hàng · Phân tích" styleClass="brand-subtitle" wrapText="true"/><Region VBox.vgrow="ALWAYS"/><Label text="DESKTOP POS  ·  EDITION 2026" styleClass="brand-foot"/>
+  </VBox>
+  <VBox alignment="CENTER_LEFT" spacing="15" styleClass="login-form"><padding><Insets top="54" right="58" bottom="48" left="58"/></padding>
+   <Label text="Chào mừng trở lại" styleClass="login-title"/><Label text="Đăng nhập để tiếp tục vào hệ thống." styleClass="muted"/>
+   <Label text="TÊN ĐĂNG NHẬP" styleClass="field-label"/><TextField fx:id="username" promptText="Ví dụ: admin" styleClass="input"/>
+   <Label text="MẬT KHẨU" styleClass="field-label"/><PasswordField fx:id="password" promptText="Nhập mật khẩu" styleClass="input" onAction="#login"/>
+   <Label fx:id="hint" text="" wrapText="true" styleClass="error-label"/><Button text="Đăng nhập  →" onAction="#login" defaultButton="true" maxWidth="Infinity" styleClass="primary-button"/><Label text="Kết nối cơ sở dữ liệu MySQL" styleClass="login-db-hint"/>
+  </VBox>
+ </HBox>
+</StackPane>
