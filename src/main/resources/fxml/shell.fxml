@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.layout.*?>
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="vn.salespro.controller.MainController" styleClass="app-root">
- <left><VBox fx:id="sidebar" prefWidth="238" styleClass="sidebar"/></left>
+ <left><ScrollPane fitToWidth="true" fitToHeight="true" hbarPolicy="NEVER" styleClass="sidebar-scroll"><content><VBox fx:id="sidebar" prefWidth="238" styleClass="sidebar"/></content></ScrollPane></left>
  <top><HBox fx:id="topbar" styleClass="topbar"/></top>
  <center><StackPane fx:id="content" styleClass="content-area"/></center>
 </BorderPane>
