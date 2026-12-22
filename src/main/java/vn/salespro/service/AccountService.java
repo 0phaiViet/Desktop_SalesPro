@@ -9,6 +9,37 @@ import java.util.*;
 public class AccountService {
     public record Account(long id,String username,String fullName,String role,Long employeeId,boolean active){}
     public record Employee(long id,String name){}
+    public record Profile(String fullName,String username,String role,String phone,Long employeeId){}
+    public Profile profile(User actor)throws SQLException{
+        if(actor==null)throw new SecurityException("Sign in is required.");
+        String sql="SELECT u.full_name,u.username,r.code,e.phone,u.employee_id FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN employees e ON e.id=u.employee_id AND e.restaurant_id=u.restaurant_id WHERE u.id=? AND u.restaurant_id <=> ? AND u.active=1";
+        try(Connection c=Database.getConnection();PreparedStatement p=c.prepareStatement(sql)){
+            p.setLong(1,actor.id());if(actor.restaurantId()==null)p.setNull(2,Types.BIGINT);else p.setLong(2,actor.restaurantId());
+            try(ResultSet r=p.executeQuery()){if(!r.next())throw new SQLException("Profile not found.");long employeeId=r.getLong(5);boolean noEmployee=r.wasNull();return new Profile(r.getString(1),r.getString(2),r.getString(3),r.getString(4),noEmployee?null:employeeId);}
+        }
+    }
+    public void updateOwnProfile(User actor,String fullName,String phone)throws SQLException{
+        if(actor==null)throw new SecurityException("Sign in is required.");
+        if(fullName==null||fullName.isBlank()||fullName.trim().length()>120)throw new IllegalArgumentException("Name is required and must be at most 120 characters.");
+        if(phone!=null&&phone.trim().length()>25)throw new IllegalArgumentException("Phone must be at most 25 characters.");
+        try(Connection c=Database.getConnection()){
+            c.setAutoCommit(false);
+            try{
+                Long employeeId=null;
+                try(PreparedStatement p=c.prepareStatement("SELECT employee_id FROM users WHERE id=? AND restaurant_id <=> ? AND active=1 FOR UPDATE")){
+                    p.setLong(1,actor.id());if(actor.restaurantId()==null)p.setNull(2,Types.BIGINT);else p.setLong(2,actor.restaurantId());
+                    try(ResultSet r=p.executeQuery()){if(!r.next())throw new SQLException("Profile not found.");long id=r.getLong(1);if(!r.wasNull())employeeId=id;}
+                }
+                try(PreparedStatement p=c.prepareStatement("UPDATE users SET full_name=? WHERE id=? AND restaurant_id <=> ?")){
+                    p.setString(1,fullName.trim());p.setLong(2,actor.id());if(actor.restaurantId()==null)p.setNull(3,Types.BIGINT);else p.setLong(3,actor.restaurantId());p.executeUpdate();
+                }
+                if(employeeId!=null)try(PreparedStatement p=c.prepareStatement("UPDATE employees SET full_name=?,phone=? WHERE id=? AND restaurant_id=?")){
+                    p.setString(1,fullName.trim());if(phone==null||phone.isBlank())p.setNull(2,Types.VARCHAR);else p.setString(2,phone.trim());p.setLong(3,employeeId);p.setLong(4,actor.restaurantId());p.executeUpdate();
+                }
+                c.commit();
+            }catch(SQLException|RuntimeException ex){c.rollback();throw ex;}finally{c.setAutoCommit(true);}
+        }
+    }
     public List<Account> list(User actor) throws SQLException {
         long tenant=tenant(actor);List<Account> rows=new ArrayList<>();String sql="SELECT u.id,u.username,u.full_name,r.code,u.employee_id,u.active FROM users u JOIN roles r ON r.id=u.role_id WHERE u.restaurant_id=? ORDER BY u.id";
         try(Connection c=Database.getConnection();PreparedStatement s=c.prepareStatement(sql)){s.setLong(1,tenant);try(ResultSet r=s.executeQuery()){while(r.next()){long emp=r.getLong(5);boolean noEmployee=r.wasNull();rows.add(new Account(r.getLong(1),r.getString(2),r.getString(3),r.getString(4),noEmployee?null:emp,r.getBoolean(6)));}}}return rows;

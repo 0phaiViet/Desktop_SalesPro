@@ -30,13 +30,18 @@ public class SalesService {
 
     public long checkout(User user, List<CartLine> lines, String paymentMethod,
                          long customerId, long tableId, BigDecimal discountPercent,BigDecimal taxPercent,int redeemPoints) throws SQLException {
+        return checkout(user,lines,paymentMethod,customerId,tableId,discountPercent,taxPercent,redeemPoints,null);
+    }
+
+    public long checkout(User user, List<CartLine> lines, String paymentMethod,
+                         long customerId, long tableId, BigDecimal discountPercent,BigDecimal taxPercent,int redeemPoints,String promotionCode) throws SQLException {
         if (user == null) throw new IllegalArgumentException("Phiên đăng nhập không hợp lệ.");
         if (lines == null || lines.isEmpty()) throw new IllegalArgumentException("Không thể thanh toán đơn hàng rỗng.");
         if (!user.hasPermission("pos.use")) throw new SecurityException("Tài khoản không được sử dụng POS.");
         if (!Set.of("CASH", "TRANSFER").contains(paymentMethod)) throw new IllegalArgumentException("Phương thức thanh toán không hợp lệ.");
         if (discountPercent == null || discountPercent.signum() < 0 || discountPercent.compareTo(BigDecimal.valueOf(100)) > 0)
             throw new IllegalArgumentException("Giảm giá phải nằm trong khoảng 0–100%.");
-        if (discountPercent.signum() > 0 && !user.hasPermission("discount.apply"))
+        if (discountPercent.signum() > 0 && !user.hasPermission("discount.apply") && (promotionCode == null || promotionCode.isBlank()))
             throw new SecurityException("Tài khoản không được áp dụng giảm giá.");
         if (taxPercent == null || taxPercent.signum() < 0 || taxPercent.compareTo(BigDecimal.valueOf(100)) > 0)
             throw new IllegalArgumentException("Thuế suất phải nằm trong khoảng 0–100%.");
@@ -51,20 +56,24 @@ public class SalesService {
                 if(tableId!=0)validateCheckoutTable(c,tenantId,tableId);
                 Map<Long,BigDecimal> prices=lockProductPrices(c,tenantId,lines);
                 BigDecimal subtotal=subtotal(lines,prices);
-                BigDecimal discount=subtotal.multiply(discountPercent).divide(BigDecimal.valueOf(100),2,RoundingMode.HALF_UP).add(BigDecimal.valueOf(redeemPoints).multiply(BigDecimal.valueOf(100)));
+                BigDecimal appliedRate=discountPercent;String appliedCode=null;
+                if(promotionCode!=null&&!promotionCode.isBlank()){PromotionService.Promotion promotion=new PromotionService().validate(c,tenantId,promotionCode,subtotal);appliedRate=promotion.percent();appliedCode=promotion.code();}
+                BigDecimal discount=subtotal.multiply(appliedRate).divide(BigDecimal.valueOf(100),2,RoundingMode.HALF_UP).add(BigDecimal.valueOf(redeemPoints).multiply(BigDecimal.valueOf(100)));
                 if(discount.compareTo(subtotal)>0)throw new IllegalArgumentException("Giảm giá và điểm đổi vượt quá tạm tính.");
                 BigDecimal tax=subtotal.subtract(discount).multiply(taxPercent).divide(BigDecimal.valueOf(100),2,RoundingMode.HALF_UP);
                 BigDecimal total=subtotal.subtract(discount).add(tax);
                 if(customerId!=0)validateCustomer(c,tenantId,customerId);
                 if(redeemPoints>0)reserveLoyalty(c,tenantId,customerId,redeemPoints);
-                long orderId = createPaidOrder(c, user, tenantId, customerId, tableId, subtotal, discount, tax, total);
+                long orderId = createPaidOrder(c, user, tenantId, customerId, tableId, subtotal, discount, tax, total,appliedCode);
+                OrderAuditService.record(c,tenantId,orderId,null,user.id(),"ORDER_CREATED",appliedCode==null?"POS checkout":"Promotion "+appliedCode);
                 for (CartLine line : lines) {
                     insertOrderLine(c, tenantId, orderId, line,prices.get(line.product().id()));
                     consumeRecipe(c, tenantId, user.id(), orderId, line);
                 }
                 try (PreparedStatement p = c.prepareStatement(
-                        "INSERT INTO payments(restaurant_id,order_id,method,amount,status,paid_at) VALUES(?,?,?,?,'PAID',NOW())")) {
-                    p.setLong(1, tenantId); p.setLong(2, orderId); p.setString(3, paymentMethod); p.setBigDecimal(4, total); p.executeUpdate();
+                        "INSERT INTO payments(restaurant_id,order_id,user_id,method,amount,status,paid_at) VALUES(?,?,?,?,?,'PAID',NOW())")) {
+                    p.setLong(1, tenantId); p.setLong(2, orderId);p.setLong(3,user.id()); p.setString(4, paymentMethod); p.setBigDecimal(5, total); p.executeUpdate();
+                    OrderAuditService.record(c,tenantId,orderId,null,user.id(),"PAYMENT_COMPLETED",paymentMethod+" "+total.toPlainString());
                 }
                 try (PreparedStatement p = c.prepareStatement(
                         "INSERT INTO invoices(restaurant_id,order_id,invoice_code,issued_at) VALUES(?,?,?,NOW())")) {
@@ -87,13 +96,13 @@ public class SalesService {
     }
 
     private long createPaidOrder(Connection c, User user,long tenantId, long customerId, long tableId,
-                                 BigDecimal subtotal, BigDecimal discount,BigDecimal tax, BigDecimal total) throws SQLException {
-        String sql = "INSERT INTO orders(restaurant_id,order_code,user_id,customer_id,table_id,status,subtotal,discount,tax_amount,total,paid_at) VALUES(?,?,?,?,?, 'PAID',?,?,?, ?,NOW())";
+                                 BigDecimal subtotal, BigDecimal discount,BigDecimal tax, BigDecimal total,String promotionCode) throws SQLException {
+        String sql = "INSERT INTO orders(restaurant_id,order_code,user_id,customer_id,table_id,status,subtotal,discount,promotion_code,tax_amount,total,paid_at) VALUES(?,?,?,?,?, 'PAID',?,?,?,?,?,NOW())";
         try (PreparedStatement p = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             p.setLong(1,tenantId);p.setString(2, "SP-" + UUID.randomUUID().toString().substring(0,12).toUpperCase(java.util.Locale.ROOT)); p.setLong(3, user.id());
             if (customerId == 0) p.setNull(4, Types.BIGINT); else p.setLong(4, customerId);
             if (tableId == 0) p.setNull(5, Types.BIGINT); else p.setLong(5, tableId);
-            p.setBigDecimal(6, subtotal); p.setBigDecimal(7, discount); p.setBigDecimal(8,tax);p.setBigDecimal(9, total); p.executeUpdate();
+            p.setBigDecimal(6, subtotal); p.setBigDecimal(7, discount);p.setString(8,promotionCode);p.setBigDecimal(9,tax);p.setBigDecimal(10,total);p.executeUpdate();
             try (ResultSet keys = p.getGeneratedKeys()) { if (!keys.next()) throw new SQLException("Không tạo được mã đơn hàng."); return keys.getLong(1); }
         }
     }
@@ -199,6 +208,7 @@ public class SalesService {
                 }
                 try (PreparedStatement p = c.prepareStatement("INSERT INTO refunds(restaurant_id,order_id,user_id,amount,reason,refunded_at) VALUES(?,?,?,?,?,NOW())")) {
                     p.setLong(1,tenantId);p.setLong(2, orderId); p.setLong(3, actor.id()); p.setBigDecimal(4, refundAmount); p.setString(5, reason.trim()); p.executeUpdate();
+                    OrderAuditService.record(c,tenantId,orderId,null,actor.id(),"REFUND_COMPLETED",reason.trim());
                 }
                 if (customerId != null) reverseLoyalty(c,tenantId, orderId, customerId);
                 try (PreparedStatement p = c.prepareStatement("UPDATE dining_tables t JOIN orders o ON o.table_id=t.id AND o.restaurant_id=t.restaurant_id SET t.status='FREE' WHERE o.id=? AND o.restaurant_id=?")) {

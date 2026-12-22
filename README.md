@@ -16,6 +16,9 @@ Các thư viện chính: JavaFX 21, MySQL Connector/J 9, Apache POI (Excel), PDF
 1. Trên máy mới, mở `database/salespro.sql` trong MySQL Workbench và chạy toàn bộ file. Đây là file SQL đầy đủ duy nhất: tạo schema hiện tại và dữ liệu mẫu, gồm tài khoản `superadmin`, `admin` và `staff`. Script xóa rồi tạo lại các bảng SalesPro, vì vậy chỉ chạy trên database mới hoặc database có thể đặt lại.
 
     Với database SalesPro đang có cần giữ dữ liệu, không chạy `salespro.sql`: chỉ chạy các migration có phiên bản cao hơn schema hiện tại, theo thứ tự. Nếu database đã chạy đến v4 thì chỉ chạy `database/update-migration-v5.sql` để bổ sung tọa độ sơ đồ bàn. Không migration nào xóa hoặc đặt lại mật khẩu user.
+    For a database already migrated through v5, run `database/update-migration-v6.sql` to add kitchen item workflow states.
+    For a database already migrated through v6, run `database/update-migration-v7.sql` to add assets, promotions, shift scheduling, cash handover and cashier attribution.
+    For a database migrated through v7, run `database/update-migration-v8.sql` to add the order event audit trail.
 
 2. Cấu hình kết nối. Giá trị mặc định là `jdbc:mysql://localhost:3306/salespro`, user `root`, mật khẩu rỗng. Có thể đặt biến môi trường Windows:
 
@@ -84,3 +87,7 @@ database/       MySQL schema và seed data
 ## Kiểm thử
 
 Chạy kiểm thử unit bằng `mvn test`; bộ `CoreValidationTest` kiểm tra hash mật khẩu, quyền, dữ liệu nhập, đơn rỗng, danh mục và đặt bàn. Các luồng cần xác minh với MySQL đang chạy gồm CRUD từng module, thanh toán món có recipe đủ/thiếu kho, rollback khi thất bại, đối chiếu doanh thu dashboard/báo cáo và xuất XLSX/PDF. Kiểm thử tích hợp cần chạy trên cấu hình MySQL của máy.
+
+Database update: for installations migrated through v8, run `database/update-migration-v9.sql` to add restaurant zones and rooms.
+
+For installations migrated through v9, run `database/update-migration-v10.sql` to add ingredient expiry dates and the upcoming-expiry dashboard/report fields.
