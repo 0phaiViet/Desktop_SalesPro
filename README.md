@@ -40,7 +40,7 @@ Mật khẩu mẫu được hash PBKDF2-HMAC-SHA256 (210.000 vòng, salt riêng)
 
 - Đăng nhập ADMIN / MANAGER / STAFF; ADMIN cấu hình quyền từng module và thao tác theo vai trò, quyền được nạp lại khi tài khoản đăng nhập.
 - Quản lý tài khoản đăng nhập, vai trò và liên kết hồ sơ nhân viên; mật khẩu lưu hash PBKDF2.
-- Dashboard doanh thu, đơn hàng, sản phẩm, khách hàng, doanh thu 7 ngày, món bán chạy, đơn gần đây và cảnh báo kho; thống kê lấy từ MySQL.
+- Dashboard doanh thu, đơn hàng, sản phẩm, lợi nhuận ước tính theo giá vốn recipe, khách hàng, doanh thu 7 ngày, món bán chạy, đơn gần đây và cảnh báo kho; thống kê lấy từ MySQL.
 - POS: tìm món, tăng/giảm/xóa món trong giỏ, ghi chú món, chọn khách/bàn, giảm giá theo phần trăm, thuế cấu hình, tiền mặt/chuyển khoản và xác nhận thanh toán.
 - Thanh toán lưu order, chi tiết, payment, invoice và trừ recipe inventory trong cùng transaction; kiểm tra tồn kho và rollback khi thiếu nguyên liệu. Giao dịch đã thanh toán không được gửi lại bởi thao tác checkout thứ hai vì mỗi lần checkout sinh order mới; giao diện chỉ gọi một lần sau xác nhận.
 - POS hỗ trợ gắn khách hàng, giảm giá theo phần trăm, cấu hình thuế (mặc định 0%), đổi 100 điểm thành 10.000 ₫ và cộng 1 điểm cho mỗi 10.000 ₫ thanh toán; hoàn tiền có lý do, chỉ dành cho quản lý, hoàn nguyên định mức kho và đảo điểm trong transaction.
