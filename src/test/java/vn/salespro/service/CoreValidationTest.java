@@ -105,9 +105,39 @@ class CoreValidationTest {
                 new User(2, "staff", "Staff", "STAFF"), List.of(line), "CASH", 0, 0, BigDecimal.ONE));
     }
 
+    @Test void nonPosAccountCannotCheckoutBeforeDatabaseAccess() {
+        var line = new CartLine(new Product(1, "Demo", "Test", BigDecimal.TEN, true), 1, "");
+        var user = new User(3, "viewer", "Viewer", "CUSTOM", java.util.Set.<String>of(), 8L);
+        assertThrows(SecurityException.class, () -> new SalesService().checkout(user, List.of(line), "CASH", 0, 0));
+    }
+
+    @Test void categoryNameIsValidatedBeforeDatabaseAccess() {
+        var admin = new User(1, "admin", "Admin", "ADMIN");
+        assertThrows(IllegalArgumentException.class, () -> new MenuService().saveCategory(admin, 0, " "));
+        assertThrows(IllegalArgumentException.class, () -> new MenuService().saveCategory(admin, 0, "x".repeat(81)));
+    }
+
+    @Test void floorPlanRejectsInvalidPositions() {
+        assertThrows(IllegalArgumentException.class, () -> TableLayoutService.validatePosition(Double.NaN, 20));
+        assertThrows(IllegalArgumentException.class, () -> TableLayoutService.validatePosition(-1, 20));
+        assertThrows(IllegalArgumentException.class, () -> TableLayoutService.validatePosition(20, 4001));
+        assertDoesNotThrow(() -> TableLayoutService.validatePosition(25, 180));
+    }
+
+    @Test void staffMayViewFloorPlanButCannotMoveTables() throws Exception {
+        var staff = new User(2, "staff", "Staff", "STAFF", java.util.Set.of("pos.use"), 1L);
+        assertThrows(SecurityException.class, () -> new TableLayoutService().move(staff, 1, 100, 100));
+    }
+
     @Test void onlyAdminCanEditRolePermissions() {
         PermissionService service = new PermissionService();
         assertThrows(SecurityException.class, () -> service.save(
                 new User(2, "staff", "Staff", "STAFF"), "MANAGER", java.util.Set.of("reports.view")));
+    }
+
+    @Test void profilePasswordChangeValidatesInputsBeforeDatabaseAccess() {
+        var staff = new User(2, "staff", "Staff", "STAFF");
+        assertThrows(IllegalArgumentException.class, () -> new AccountService().changeOwnPassword(staff, " ", "newpassword"));
+        assertThrows(IllegalArgumentException.class, () -> new AccountService().changeOwnPassword(staff, "oldpassword", "short"));
     }
 }

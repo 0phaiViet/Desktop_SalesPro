@@ -16,10 +16,11 @@ public class PermissionService {
         if (!Set.of("MANAGER", "STAFF").contains(roleCode)) throw new IllegalArgumentException("Chỉ cấu hình quyền cho MANAGER hoặc STAFF.");
         String sql = "SELECT p.code,p.name,p.module_name,rp.permission_code IS NOT NULL "
                 + "FROM permissions p JOIN roles r ON r.code=? LEFT JOIN role_permissions rp "
-                + "ON rp.role_id=r.id AND rp.permission_code=p.code ORDER BY p.module_name,p.name";
+                + "ON rp.role_id=r.id AND rp.permission_code=p.code AND rp.restaurant_id=? WHERE p.code<>'restaurants.manage' ORDER BY p.module_name,p.name";
         List<Grant> rows = new ArrayList<>();
         try (Connection c = Database.getConnection(); PreparedStatement p = c.prepareStatement(sql)) {
             p.setString(1, roleCode);
+            p.setLong(2,tenant(actor));
             try (ResultSet r = p.executeQuery()) {
                 while (r.next()) rows.add(new Grant(r.getString(1), r.getString(2), r.getString(3), r.getBoolean(4)));
             }
@@ -31,6 +32,7 @@ public class PermissionService {
         requireAdmin(actor);
         if (!Set.of("MANAGER", "STAFF").contains(roleCode)) throw new IllegalArgumentException("Không thể thay đổi quyền ADMIN.");
         if (codes == null) throw new IllegalArgumentException("Danh sách quyền không hợp lệ.");
+        if (codes.contains("restaurants.manage")) throw new IllegalArgumentException("Quyền quản lý nhà hàng chỉ dành cho SUPER ADMIN.");
         try (Connection c = Database.getConnection()) {
             c.setAutoCommit(false);
             try {
@@ -53,14 +55,14 @@ public class PermissionService {
                         }
                     }
                 }
-                try (PreparedStatement p = c.prepareStatement("DELETE FROM role_permissions WHERE role_id=?")) {
-                    p.setLong(1, roleId);
+                try (PreparedStatement p = c.prepareStatement("DELETE FROM role_permissions WHERE restaurant_id=? AND role_id=?")) {
+                    p.setLong(1,tenant(actor));p.setLong(2, roleId);
                     p.executeUpdate();
                 }
-                try (PreparedStatement p = c.prepareStatement("INSERT INTO role_permissions(role_id,permission_code) VALUES(?,?)")) {
+                try (PreparedStatement p = c.prepareStatement("INSERT INTO role_permissions(restaurant_id,role_id,permission_code) VALUES(?,?,?)")) {
                     for (String code : codes) {
-                        p.setLong(1, roleId);
-                        p.setString(2, code);
+                        p.setLong(1,tenant(actor));p.setLong(2, roleId);
+                        p.setString(3, code);
                         p.addBatch();
                     }
                     p.executeBatch();
@@ -76,7 +78,8 @@ public class PermissionService {
     }
 
     private void requireAdmin(User actor) {
-        if (actor == null || !"ADMIN".equals(actor.role()) || !actor.hasPermission("settings.manage"))
+        if (actor == null || actor.restaurantId()==null || actor.isSuperAdmin() || !"ADMIN".equals(actor.role()) || !actor.hasPermission("settings.manage"))
             throw new SecurityException("Chỉ ADMIN được cấu hình quyền vai trò.");
     }
+    private long tenant(User actor){return actor.restaurantId();}
 }
