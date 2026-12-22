@@ -4,7 +4,7 @@ import java.util.Set;
 public record User(long id, String username, String fullName, String role, Set<String> permissions, Long restaurantId) {
     private static final Set<String> ALL = Set.of("dashboard.view","pos.use","discount.apply","orders.view","orders.cancel","orders.transfer",
             "reservations.manage","menu.manage","tables.manage","inventory.manage","recipes.manage","customers.manage","employees.manage",
-            "accounts.manage","suppliers.manage","purchases.manage","reports.view","settings.manage","shifts.manage","invoices.view","refunds.manage");
+            "accounts.manage","suppliers.manage","purchases.manage","reports.view","settings.manage","assets.manage","promotions.manage","shifts.manage","invoices.view","refunds.manage");
 
     public User {
         permissions = permissions == null ? Set.of() : Set.copyOf(permissions);

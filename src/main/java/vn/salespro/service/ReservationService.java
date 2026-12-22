@@ -114,6 +114,37 @@ public class ReservationService {
         }
     }
 
+    public void update(User actor,long reservationId,long tableId,String guestName,String phone,int partySize,LocalDateTime startsAt,String note)throws SQLException{
+        require(actor);
+        if(reservationId<=0||tableId<=0)throw new IllegalArgumentException("Choose a valid reservation and table.");
+        if(guestName==null||guestName.isBlank())throw new IllegalArgumentException("Guest name is required.");
+        if(phone==null||phone.isBlank())throw new IllegalArgumentException("Contact phone is required.");
+        if(partySize<1||partySize>50)throw new IllegalArgumentException("Guest count must be between 1 and 50.");
+        if(startsAt==null||startsAt.isBefore(LocalDateTime.now().minusMinutes(5)))throw new IllegalArgumentException("Reservation time cannot be in the past.");
+        long tenant=tenant(actor);
+        try(Connection c=Database.getConnection()){
+            c.setAutoCommit(false);
+            try{
+                try(PreparedStatement p=c.prepareStatement("SELECT id FROM reservations WHERE id=? AND restaurant_id=? AND status='BOOKED' FOR UPDATE")){
+                    p.setLong(1,reservationId);p.setLong(2,tenant);try(ResultSet r=p.executeQuery()){if(!r.next())throw new SQLException("Only a booked reservation can be changed.");}
+                }
+                String tableStatus;
+                try(PreparedStatement p=c.prepareStatement("SELECT status FROM dining_tables WHERE id=? AND restaurant_id=? AND active=1 FOR UPDATE")){
+                    p.setLong(1,tableId);p.setLong(2,tenant);try(ResultSet r=p.executeQuery()){if(!r.next())throw new SQLException("Table is not active in this restaurant.");tableStatus=r.getString(1);}
+                }
+                if("SERVING".equals(tableStatus)&&startsAt.isBefore(LocalDateTime.now().plusMinutes(120)))throw new SQLException("The table is serving; choose a later time.");
+                String conflict="SELECT id FROM reservations WHERE table_id=? AND restaurant_id=? AND id<>? AND status IN ('BOOKED','SEATED') AND reserved_at<DATE_ADD(?,INTERVAL 120 MINUTE) AND DATE_ADD(reserved_at,INTERVAL duration_minutes MINUTE)>? LIMIT 1";
+                try(PreparedStatement p=c.prepareStatement(conflict)){
+                    Timestamp start=Timestamp.valueOf(startsAt);p.setLong(1,tableId);p.setLong(2,tenant);p.setLong(3,reservationId);p.setTimestamp(4,start);p.setTimestamp(5,start);try(ResultSet r=p.executeQuery()){if(r.next())throw new SQLException("The table already has an overlapping reservation.");}
+                }
+                try(PreparedStatement p=c.prepareStatement("UPDATE reservations SET table_id=?,guest_name=?,phone=?,party_size=?,reserved_at=?,note=? WHERE id=? AND restaurant_id=? AND status='BOOKED'")){
+                    p.setLong(1,tableId);p.setString(2,guestName.trim());p.setString(3,phone.trim());p.setInt(4,partySize);p.setTimestamp(5,Timestamp.valueOf(startsAt));if(note==null||note.isBlank())p.setNull(6,Types.VARCHAR);else p.setString(6,note.trim());p.setLong(7,reservationId);p.setLong(8,tenant);if(p.executeUpdate()!=1)throw new SQLException("Reservation changed while being edited.");
+                }
+                c.commit();
+            }catch(SQLException|RuntimeException ex){c.rollback();throw ex;}finally{c.setAutoCommit(true);}
+        }
+    }
+
     public void cancel(User actor,long reservationId) throws SQLException {
         require(actor);
         transition(actor,reservationId, "CANCELLED");
