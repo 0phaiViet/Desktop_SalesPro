@@ -1,7 +1,7 @@
 package vn.salespro.model;
 import java.util.Set;
 
-public record User(long id, String username, String fullName, String role, Set<String> permissions) {
+public record User(long id, String username, String fullName, String role, Set<String> permissions, Long restaurantId) {
     private static final Set<String> ALL = Set.of("dashboard.view","pos.use","discount.apply","orders.view","orders.cancel","orders.transfer",
             "reservations.manage","menu.manage","tables.manage","inventory.manage","recipes.manage","customers.manage","employees.manage",
             "accounts.manage","suppliers.manage","purchases.manage","reports.view","settings.manage","shifts.manage","invoices.view","refunds.manage");
@@ -10,12 +10,17 @@ public record User(long id, String username, String fullName, String role, Set<S
         permissions = permissions == null ? Set.of() : Set.copyOf(permissions);
     }
 
+    public User(long id, String username, String fullName, String role, Set<String> permissions) {
+        this(id, username, fullName, role, permissions, null);
+    }
+
     public User(long id, String username, String fullName, String role) {
-        this(id, username, fullName, role, defaultPermissions(role));
+        this(id, username, fullName, role, defaultPermissions(role), null);
     }
 
     public boolean hasPermission(String code) { return permissions.contains(code); }
-    public boolean canManage() { return "ADMIN".equals(role) || "MANAGER".equals(role); }
+    public boolean isSuperAdmin() { return "SUPER_ADMIN".equals(role); }
+    public boolean canManage() { return isSuperAdmin() || "ADMIN".equals(role) || "MANAGER".equals(role); }
 
     private static Set<String> defaultPermissions(String role) {
         if ("ADMIN".equals(role)) return ALL;

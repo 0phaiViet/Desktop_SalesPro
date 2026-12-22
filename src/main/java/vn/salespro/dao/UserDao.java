@@ -16,8 +16,9 @@ public class UserDao {
         String fullName;
         String role;
         String passwordHash;
+        Long restaurantId;
         try (Connection c = Database.getConnection(); PreparedStatement p = c.prepareStatement(
-                "SELECT u.id,u.username,u.full_name,r.id,r.code,u.password_hash FROM users u JOIN roles r ON r.id=u.role_id WHERE u.username=? AND u.active=1")) {
+                "SELECT u.id,u.username,u.full_name,r.id,r.code,u.password_hash,u.restaurant_id FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN restaurants t ON t.id=u.restaurant_id WHERE u.username=? AND u.active=1 AND (r.code='SUPER_ADMIN' OR t.active=1)")) {
             p.setString(1, username.trim());
             try (ResultSet r = p.executeQuery()) {
                 if (!r.next()) return null;
@@ -27,14 +28,17 @@ public class UserDao {
                 roleId = r.getLong(4);
                 role = r.getString(5);
                 passwordHash = r.getString(6);
+                long tenant = r.getLong(7);
+                restaurantId = r.wasNull() ? null : tenant;
             }
             if (!PasswordHasher.verify(password, passwordHash)) return null;
             Set<String> permissions = new LinkedHashSet<>();
-            try (PreparedStatement grants = c.prepareStatement("SELECT permission_code FROM role_permissions WHERE role_id=? ORDER BY permission_code")) {
+            try (PreparedStatement grants = c.prepareStatement("SELECT permission_code FROM role_permissions WHERE role_id=? AND restaurant_id=COALESCE(?,1) ORDER BY permission_code")) {
                 grants.setLong(1, roleId);
+                if(restaurantId==null)grants.setNull(2,Types.BIGINT);else grants.setLong(2,restaurantId);
                 try (ResultSet r = grants.executeQuery()) { while (r.next()) permissions.add(r.getString(1)); }
             }
-            return new User(userId, login, fullName, role, permissions);
+            return new User(userId, login, fullName, role, permissions, restaurantId);
         }
     }
 }

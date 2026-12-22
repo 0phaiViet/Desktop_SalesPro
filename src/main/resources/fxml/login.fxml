@@ -7,9 +7,9 @@
   </VBox>
   <VBox alignment="CENTER_LEFT" spacing="15" styleClass="login-form"><padding><Insets top="54" right="58" bottom="48" left="58"/></padding>
    <Label text="Chào mừng trở lại" styleClass="login-title"/><Label text="Đăng nhập để tiếp tục vào hệ thống." styleClass="muted"/>
-   <Label text="TÊN ĐĂNG NHẬP" styleClass="field-label"/><TextField fx:id="username" promptText="Ví dụ: admin" styleClass="input"/>
-   <Label text="MẬT KHẨU" styleClass="field-label"/><PasswordField fx:id="password" promptText="Nhập mật khẩu" styleClass="input" onAction="#login"/>
-   <Label fx:id="hint" text="" wrapText="true" styleClass="error-label"/><Button text="Đăng nhập  →" onAction="#login" defaultButton="true" maxWidth="Infinity" styleClass="primary-button"/><Label text="Kết nối cơ sở dữ liệu MySQL" styleClass="login-db-hint"/>
+   <Label text="TÊN ĐĂNG NHẬP" maxWidth="Infinity" alignment="CENTER_LEFT" styleClass="field-label"/><TextField fx:id="username" promptText="Ví dụ: admin" styleClass="input"/>
+   <Label text="MẬT KHẨU" maxWidth="Infinity" alignment="CENTER_LEFT" styleClass="field-label"/><PasswordField fx:id="password" promptText="Nhập mật khẩu" styleClass="input" onAction="#login"/>
+   <Label fx:id="hint" text="" wrapText="true" styleClass="error-label"/><Button fx:id="loginButton" text="Đăng nhập" onAction="#login" defaultButton="true" maxWidth="Infinity" styleClass="primary-button"/>
   </VBox>
  </HBox>
 </StackPane>
