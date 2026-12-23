@@ -3,6 +3,7 @@
 -- Run only on a new/empty database or when intentionally resetting all data.
 CREATE DATABASE IF NOT EXISTS salespro CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE salespro;
+SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS=0;
 DROP TABLE IF EXISTS restaurant_areas,order_events,loyalty_transactions,reservations,refunds,order_cancellations,purchase_order_details,purchase_orders,suppliers,inventory_transactions,recipes,ingredients,payments,invoices,order_details,orders,dining_tables,products,categories,work_shifts,customers,employees,users,role_permissions,permissions,roles,app_settings,shift_schedules,promotions,restaurant_assets,restaurants;
 SET FOREIGN_KEY_CHECKS=1;
