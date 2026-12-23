@@ -178,7 +178,7 @@ public class ReservationService {
             try {
                 long tableId = transitionInTransaction(c,tenant(actor), reservationId, "COMPLETED", "SEATED");
                 try (PreparedStatement p = c.prepareStatement("UPDATE dining_tables SET status='FREE' WHERE id=? "
-                        + "AND restaurant_id=? AND NOT EXISTS(SELECT 1 FROM orders WHERE table_id=? AND restaurant_id=? AND status='OPEN') "
+                        + "AND restaurant_id=? AND NOT EXISTS(SELECT 1 FROM orders WHERE table_id=? AND restaurant_id=? AND (status='OPEN' OR (status='PAID' AND completed_at IS NULL))) "
                         + "AND NOT EXISTS(SELECT 1 FROM reservations WHERE table_id=? AND restaurant_id=? AND status='SEATED')")) {
                     p.setLong(1, tableId);
                     p.setLong(2,tenant(actor));p.setLong(3, tableId);p.setLong(4,tenant(actor));

@@ -6,8 +6,9 @@ import java.math.BigDecimal;
 import java.sql.*;
 
 public class SettingsService {
-    private static final java.util.Set<String> RESTAURANT_KEYS=java.util.Set.of("logo_path","payment_methods","invoice_footer");
+    private static final java.util.Set<String> RESTAURANT_KEYS=java.util.Set.of("logo_path","payment_methods","invoice_footer","bank_id","bank_account_number","bank_account_name");
     public record RestaurantProfile(String name,String phone,String address) {}
+    public record BankQrConfig(String bankId,String accountNumber,String accountName) {}
     public BigDecimal taxRate(User actor) throws SQLException {
         long tenant=tenant(actor);try(Connection c=Database.getConnection();PreparedStatement p=c.prepareStatement("SELECT setting_value FROM app_settings WHERE restaurant_id=? AND setting_key='tax_percent'")){
             p.setLong(1,tenant);try(ResultSet r=p.executeQuery()){if(!r.next())return BigDecimal.ZERO;return new BigDecimal(r.getString(1));}
@@ -26,6 +27,29 @@ public class SettingsService {
         requireSettings(actor);if(!RESTAURANT_KEYS.contains(key))throw new IllegalArgumentException("Unsupported restaurant setting.");
         if(value==null||value.length()>255)throw new IllegalArgumentException("Setting value must be 255 characters or fewer.");
         try(Connection c=Database.getConnection();PreparedStatement p=c.prepareStatement("INSERT INTO app_settings(restaurant_id,setting_key,setting_value) VALUES(?,?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)")){p.setLong(1,tenant(actor));p.setString(2,key);p.setString(3,value.trim());p.executeUpdate();}
+    }
+    public BankQrConfig bankQrConfig(User actor)throws SQLException{
+        if(actor==null||(!actor.hasPermission("pos.use")&&!actor.hasPermission("settings.manage")))throw new SecurityException("Tài khoản không được truy cập cấu hình thanh toán.");
+        long restaurantId=tenant(actor);java.util.Map<String,String> values=new java.util.HashMap<>();
+        try(Connection c=Database.getConnection();PreparedStatement p=c.prepareStatement("SELECT setting_key,setting_value FROM app_settings WHERE restaurant_id=? AND setting_key IN ('bank_id','bank_account_number','bank_account_name')")){
+            p.setLong(1,restaurantId);try(ResultSet r=p.executeQuery()){while(r.next())values.put(r.getString(1),r.getString(2));}
+        }
+        return new BankQrConfig(values.getOrDefault("bank_id",""),values.getOrDefault("bank_account_number",""),values.getOrDefault("bank_account_name",""));
+    }
+    public void setBankQrConfig(User actor,String bankId,String accountNumber,String accountName)throws SQLException{
+        requireSettings(actor);String bank=blank(bankId),number=blank(accountNumber),name=blank(accountName);
+        long restaurantId=tenant(actor);
+        if(bank==null&&number==null&&name==null){try(Connection c=Database.getConnection();PreparedStatement p=c.prepareStatement("DELETE FROM app_settings WHERE restaurant_id=? AND setting_key IN ('bank_id','bank_account_number','bank_account_name')")){p.setLong(1,restaurantId);p.executeUpdate();}return;}
+        if(bank==null||!bank.matches("\\d{6}"))throw new IllegalArgumentException("BIN ngân hàng phải gồm đúng 6 chữ số.");
+        if(number==null||!number.matches("[A-Za-z0-9]{6,19}"))throw new IllegalArgumentException("Số tài khoản phải gồm 6–19 chữ hoặc số.");
+        if(name==null||name.length()>140)throw new IllegalArgumentException("Tên chủ tài khoản là bắt buộc và tối đa 140 ký tự.");
+        try(Connection c=Database.getConnection()){
+            c.setAutoCommit(false);
+            try(PreparedStatement p=c.prepareStatement("INSERT INTO app_settings(restaurant_id,setting_key,setting_value) VALUES(?,?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)")){
+                for(String[] item:new String[][]{{"bank_id",bank},{"bank_account_number",number},{"bank_account_name",name}}){p.setLong(1,restaurantId);p.setString(2,item[0]);p.setString(3,item[1]);p.addBatch();}
+                p.executeBatch();c.commit();
+            }catch(SQLException|RuntimeException ex){c.rollback();throw ex;}finally{c.setAutoCommit(true);}
+        }
     }
     public void updateRestaurant(User actor,String name,String phone,String address)throws SQLException{
         requireSettings(actor);if(name==null||name.isBlank()||name.trim().length()>140)throw new IllegalArgumentException("Restaurant name is required and must be at most 140 characters.");

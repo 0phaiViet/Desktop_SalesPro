@@ -24,7 +24,7 @@ public class KitchenService {
                 + "FROM order_details d JOIN orders o ON o.id=d.order_id AND o.restaurant_id=d.restaurant_id "
                 + "JOIN products p ON p.id=d.product_id AND p.restaurant_id=d.restaurant_id "
                 + "LEFT JOIN dining_tables t ON t.id=o.table_id AND t.restaurant_id=o.restaurant_id "
-                + "WHERE d.restaurant_id=? AND o.status='OPEN' ORDER BY o.created_at,d.id";
+                + "WHERE d.restaurant_id=? AND (o.status='OPEN' OR (o.status='PAID' AND o.completed_at IS NULL)) ORDER BY o.created_at,d.id";
         List<Ticket> tickets = new ArrayList<>();
         try (Connection c = Database.getConnection(); PreparedStatement p = c.prepareStatement(sql)) {
             p.setLong(1, restaurantId);
@@ -40,7 +40,7 @@ public class KitchenService {
         long restaurantId = tenant(actor);
         if (!STATUSES.contains(status)) throw new IllegalArgumentException("Trạng thái chế biến không hợp lệ.");
         String sql = "UPDATE order_details d JOIN orders o ON o.id=d.order_id AND o.restaurant_id=d.restaurant_id "
-                + "SET d.kitchen_status=? WHERE d.id=? AND d.restaurant_id=? AND o.status='OPEN'";
+                + "SET d.kitchen_status=? WHERE d.id=? AND d.restaurant_id=? AND (o.status='OPEN' OR (o.status='PAID' AND o.completed_at IS NULL))";
         try (Connection c = Database.getConnection(); PreparedStatement p = c.prepareStatement(sql)) {
             p.setString(1, status); p.setLong(2, detailId); p.setLong(3, restaurantId);
             if (p.executeUpdate() != 1) throw new SQLException("Món không còn thuộc đơn đang mở của nhà hàng này.");

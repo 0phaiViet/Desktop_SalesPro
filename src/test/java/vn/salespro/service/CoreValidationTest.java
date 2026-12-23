@@ -46,6 +46,31 @@ class CoreValidationTest {
         assertThrows(SecurityException.class, () -> service.refund(new User(2, "staff", "Staff", "STAFF"), 1, "test"));
     }
 
+    @Test void staffCannotRefundEvenIfAStaleGrantExists() {
+        SalesService service = new SalesService();
+        var staff = new User(2, "staff", "Staff", "STAFF", java.util.Set.of("refunds.manage"), 1L);
+        assertThrows(SecurityException.class, () -> service.refund(staff, 1, "test"));
+    }
+
+    @Test void staffCannotUseRestrictedStalePermissionGrants() {
+        var staff = new User(2, "staff", "Staff", "STAFF",
+                java.util.Set.of("reports.view", "inventory.manage", "settings.manage"), 1L);
+        assertFalse(staff.hasPermission("reports.view"));
+        assertFalse(staff.hasPermission("inventory.manage"));
+        assertFalse(staff.hasPermission("settings.manage"));
+    }
+
+    @Test void permissionEditorDoesNotGrantRefundsToStaff() {
+        var admin = new User(1, "admin", "Admin", "ADMIN", java.util.Set.of("settings.manage"), 1L);
+        assertThrows(IllegalArgumentException.class, () -> new PermissionService().save(
+                admin, "STAFF", java.util.Set.of("refunds.manage")));
+    }
+
+    @Test void staffDashboardRequiresDashboardPermission() {
+        var staff = new User(2, "staff", "Staff", "STAFF", java.util.Set.of("pos.use"), 1L);
+        assertThrows(SecurityException.class, () -> new vn.salespro.dao.DashboardDao().staffSummary(staff));
+    }
+
     @Test void refundRequiresAReasonBeforeDatabaseAccess() {
         SalesService service = new SalesService();
         assertThrows(IllegalArgumentException.class, () -> service.refund(new User(1, "admin", "Admin", "ADMIN"), 1, " "));
