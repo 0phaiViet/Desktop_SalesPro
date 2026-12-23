@@ -91,3 +91,5 @@ Chạy kiểm thử unit bằng `mvn test`; bộ `CoreValidationTest` kiểm tra
 Database update: for installations migrated through v8, run `database/update-migration-v9.sql` to add restaurant zones and rooms.
 
 For installations migrated through v9, run `database/update-migration-v10.sql` to add ingredient expiry dates and the upcoming-expiry dashboard/report fields.
+
+For an existing database with the original sample admin hash, run `database/update-migration-v11.sql`. It repairs only that exact old hash; the sample login remains `admin` / `admin123`.
