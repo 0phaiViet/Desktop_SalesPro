@@ -117,7 +117,7 @@ INSERT IGNORE INTO role_permissions(restaurant_id,role_id,permission_code) SELEC
 -- Demo accounts: admin/admin123 and staff/staff123. Replace hashes before production use.
 INSERT INTO employees(full_name,phone,position) VALUES('Nguyễn Minh Anh','0901000001','Quản lý'),('Trần Gia Huy','0901000002','Nhân viên');
 INSERT INTO users(employee_id,role_id,restaurant_id,username,password_hash,full_name)
-SELECT e.id,r.id,t.id,'admin','pbkdf2$210000$eI+uyL6eR64uqbiEuUq9nw==$kJ1tX9Ek8fHhXBjFRWwX+6oAQC6Lo8E8EQVAqFZWc38U=',e.full_name
+SELECT e.id,r.id,t.id,'admin','pbkdf2$210000$+fwdILKcG34ZEtNa+lpuiA==$OKDmQWrI4arn8HfAOuYF2S8S1VhWDyAud+fDnd1IZX0=',e.full_name
 FROM employees e JOIN roles r ON r.code='ADMIN' CROSS JOIN restaurants t WHERE e.full_name='Nguyễn Minh Anh' AND t.restaurant_code='SALESPRO-DEFAULT';
 INSERT INTO users(employee_id,role_id,restaurant_id,username,password_hash,full_name)
 SELECT e.id,r.id,t.id,'staff','pbkdf2$210000$u8dKapT7Hqfp4bEXGi1stw==$Cv/zBC27t976NxaWEsglR8D5r4tgNrwDFB9OgzF062k=',e.full_name
