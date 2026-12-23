@@ -87,9 +87,3 @@ database/       MySQL schema và seed data
 ## Kiểm thử
 
 Chạy kiểm thử unit bằng `mvn test`; bộ `CoreValidationTest` kiểm tra hash mật khẩu, quyền, dữ liệu nhập, đơn rỗng, danh mục và đặt bàn. Các luồng cần xác minh với MySQL đang chạy gồm CRUD từng module, thanh toán món có recipe đủ/thiếu kho, rollback khi thất bại, đối chiếu doanh thu dashboard/báo cáo và xuất XLSX/PDF. Kiểm thử tích hợp cần chạy trên cấu hình MySQL của máy.
-
-Database update: for installations migrated through v8, run `database/update-migration-v9.sql` to add restaurant zones and rooms.
-
-For installations migrated through v9, run `database/update-migration-v10.sql` to add ingredient expiry dates and the upcoming-expiry dashboard/report fields.
-
-For an existing database with the original sample admin hash, run `database/update-migration-v11.sql`. It repairs only that exact old hash; the sample login remains `admin` / `admin123`.
