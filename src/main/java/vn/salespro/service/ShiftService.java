@@ -11,6 +11,46 @@ import java.util.List;
 
 public class ShiftService {
     public record ScheduledShift(long id, String employee, LocalDateTime startsAt, LocalDateTime endsAt, String status) {}
+    public record CashShift(long id, LocalDateTime startedAt, LocalDateTime endedAt, BigDecimal openingCash,
+                            BigDecimal cashSales, BigDecimal cashRefunds, BigDecimal expectedCash,
+                            BigDecimal closingCash, String status) {}
+    public record CashSummary(CashShift current, List<CashShift> recent) {}
+
+    public CashSummary cashSummary(User actor) throws SQLException {
+        requirePermission(actor);
+        long restaurantId = tenant(actor), employee = employeeId(actor);
+        if (employee <= 0) return new CashSummary(null, List.of());
+        List<CashShift> shifts = new ArrayList<>();
+        String sql = "SELECT id,started_at,ended_at,opening_cash,closing_cash,status FROM work_shifts "
+                + "WHERE restaurant_id=? AND employee_id=? ORDER BY started_at DESC,id DESC LIMIT 10";
+        try (Connection c = Database.getConnection(); PreparedStatement p = c.prepareStatement(sql)) {
+            p.setLong(1, restaurantId); p.setLong(2, employee);
+            try (ResultSet r = p.executeQuery()) {
+                while (r.next()) {
+                    long id = r.getLong(1); LocalDateTime started = r.getTimestamp(2).toLocalDateTime();
+                    Timestamp endedValue = r.getTimestamp(3); LocalDateTime ended = endedValue == null ? null : endedValue.toLocalDateTime();
+                    BigDecimal opening = r.getBigDecimal(4), closing = r.getBigDecimal(5); String status = r.getString(6);
+                    LocalDateTime end = ended == null ? LocalDateTime.now() : ended;
+                    BigDecimal sales = cashSales(c, restaurantId, employee, started, end);
+                    BigDecimal refunds = cashRefunds(c, restaurantId, employee, started, end);
+                    BigDecimal expected = opening.add(sales).subtract(refunds);
+                    shifts.add(new CashShift(id, started, ended, opening, sales, refunds, expected, closing, status));
+                }
+            }
+        }
+        CashShift current = shifts.stream().filter(s -> "OPEN".equals(s.status())).findFirst().orElse(null);
+        return new CashSummary(current, List.copyOf(shifts));
+    }
+
+    private BigDecimal cashSales(Connection c,long restaurantId,long employeeId,LocalDateTime start,LocalDateTime end)throws SQLException{
+        String sql="SELECT COALESCE(SUM(p.amount),0) FROM payments p JOIN users u ON u.id=p.user_id AND u.restaurant_id=p.restaurant_id WHERE p.restaurant_id=? AND u.employee_id=? AND p.method='CASH' AND p.paid_at>=? AND p.paid_at<=?";
+        try(PreparedStatement p=c.prepareStatement(sql)){p.setLong(1,restaurantId);p.setLong(2,employeeId);p.setTimestamp(3,Timestamp.valueOf(start));p.setTimestamp(4,Timestamp.valueOf(end));try(ResultSet r=p.executeQuery()){r.next();return r.getBigDecimal(1);}}
+    }
+
+    private BigDecimal cashRefunds(Connection c,long restaurantId,long employeeId,LocalDateTime start,LocalDateTime end)throws SQLException{
+        String sql="SELECT COALESCE(SUM(r.amount),0) FROM refunds r JOIN users u ON u.id=r.user_id AND u.restaurant_id=r.restaurant_id JOIN payments p ON p.order_id=r.order_id AND p.restaurant_id=r.restaurant_id WHERE r.restaurant_id=? AND u.employee_id=? AND p.method='CASH' AND r.refunded_at>=? AND r.refunded_at<=?";
+        try(PreparedStatement p=c.prepareStatement(sql)){p.setLong(1,restaurantId);p.setLong(2,employeeId);p.setTimestamp(3,Timestamp.valueOf(start));p.setTimestamp(4,Timestamp.valueOf(end));try(ResultSet r=p.executeQuery()){r.next();return r.getBigDecimal(1);}}
+    }
 
     public boolean isOpen(User user) throws SQLException {
         requirePermission(user);

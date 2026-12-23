@@ -23,14 +23,14 @@ public class DashboardDao {
     }
     public Map<String,Object> staffSummary(User actor) throws SQLException {
         long tenant = tenant(actor);
-        if (!"STAFF".equals(actor.role())) throw new SecurityException("Chỉ STAFF được dùng bảng ca cá nhân này.");
+        if (!"STAFF".equals(actor.role()) || !actor.hasPermission("dashboard.view")) throw new SecurityException("Tài khoản không được xem bảng ca cá nhân này.");
         Map<String,Object> result = new HashMap<>();
         try (Connection c = Database.getConnection()) {
             try (PreparedStatement p = c.prepareStatement("SELECT COUNT(DISTINCT o.id),COALESCE(SUM(p.amount),0) FROM payments p JOIN orders o ON o.id=p.order_id AND o.restaurant_id=p.restaurant_id WHERE p.restaurant_id=? AND p.user_id=? AND p.status='PAID' AND DATE(p.paid_at)=CURDATE()")) {
                 p.setLong(1, tenant); p.setLong(2, actor.id());
                 try (ResultSet r = p.executeQuery()) { r.next(); result.put("orders", r.getLong(1)); result.put("revenue", r.getBigDecimal(2)); }
             }
-            try (PreparedStatement p = c.prepareStatement("SELECT COUNT(*) FROM orders WHERE restaurant_id=? AND user_id=? AND status='OPEN'")) {
+            try (PreparedStatement p = c.prepareStatement("SELECT COUNT(*) FROM orders WHERE restaurant_id=? AND user_id=? AND (status='OPEN' OR (status='PAID' AND completed_at IS NULL))")) {
                 p.setLong(1, tenant); p.setLong(2, actor.id());
                 try (ResultSet r = p.executeQuery()) { r.next(); result.put("openOrders", r.getLong(1)); }
             }

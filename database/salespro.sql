@@ -1,4 +1,4 @@
--- Full SalesPro install and sample data for a new/demo database.
+-- Full SalesPro install and sample data for a new/demo database, including schema through migration v12.
 -- This is the only SQL file needed for a fresh clone. It DROPS existing SalesPro tables.
 -- Run only on a new/empty database or when intentionally resetting all data.
 CREATE DATABASE IF NOT EXISTS salespro CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -23,7 +23,7 @@ CREATE TABLE suppliers(id BIGINT PRIMARY KEY AUTO_INCREMENT,name VARCHAR(140) NO
 CREATE TABLE users(id BIGINT PRIMARY KEY AUTO_INCREMENT,employee_id BIGINT NULL,role_id BIGINT NOT NULL,restaurant_id BIGINT NULL,username VARCHAR(60) NOT NULL UNIQUE,password_hash VARCHAR(255) NOT NULL,full_name VARCHAR(120) NOT NULL,active BOOLEAN NOT NULL DEFAULT TRUE,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,INDEX idx_users_restaurant(restaurant_id,active),FOREIGN KEY(employee_id) REFERENCES employees(id),FOREIGN KEY(role_id) REFERENCES roles(id),FOREIGN KEY(restaurant_id) REFERENCES restaurants(id));
 CREATE TABLE products(id BIGINT PRIMARY KEY AUTO_INCREMENT,category_id BIGINT NOT NULL,name VARCHAR(140) NOT NULL,description VARCHAR(500),image_path VARCHAR(500),price DECIMAL(13,2) NOT NULL,available BOOLEAN NOT NULL DEFAULT TRUE,active BOOLEAN NOT NULL DEFAULT TRUE,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,INDEX idx_product_name(name),FOREIGN KEY(category_id) REFERENCES categories(id));
 CREATE TABLE reservations(id BIGINT PRIMARY KEY AUTO_INCREMENT,table_id BIGINT NOT NULL,customer_id BIGINT NULL,created_by BIGINT NOT NULL,guest_name VARCHAR(120) NOT NULL,phone VARCHAR(25) NOT NULL,party_size INT NOT NULL,reserved_at DATETIME NOT NULL,duration_minutes INT NOT NULL DEFAULT 120,note VARCHAR(255),status ENUM('BOOKED','SEATED','CANCELLED','COMPLETED') NOT NULL DEFAULT 'BOOKED',created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,INDEX idx_reservation_table_time(table_id,reserved_at,status),INDEX idx_reservation_customer(customer_id),FOREIGN KEY(table_id) REFERENCES dining_tables(id),FOREIGN KEY(customer_id) REFERENCES customers(id),FOREIGN KEY(created_by) REFERENCES users(id));
-CREATE TABLE orders(id BIGINT PRIMARY KEY AUTO_INCREMENT,order_code VARCHAR(48) NOT NULL UNIQUE,user_id BIGINT NOT NULL,customer_id BIGINT NULL,table_id BIGINT NULL,status ENUM('OPEN','PAID','CANCELLED','REFUNDED') NOT NULL DEFAULT 'OPEN',subtotal DECIMAL(13,2) NOT NULL,discount DECIMAL(13,2) NOT NULL DEFAULT 0,promotion_code VARCHAR(40) NULL,tax_amount DECIMAL(13,2) NOT NULL DEFAULT 0,total DECIMAL(13,2) NOT NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,paid_at DATETIME NULL,INDEX idx_order_paid(paid_at,status),INDEX idx_order_code(order_code),FOREIGN KEY(user_id) REFERENCES users(id),FOREIGN KEY(customer_id) REFERENCES customers(id),FOREIGN KEY(table_id) REFERENCES dining_tables(id));
+CREATE TABLE orders(id BIGINT PRIMARY KEY AUTO_INCREMENT,order_code VARCHAR(48) NOT NULL UNIQUE,user_id BIGINT NOT NULL,customer_id BIGINT NULL,table_id BIGINT NULL,status ENUM('OPEN','PAID','CANCELLED','REFUNDED') NOT NULL DEFAULT 'OPEN',subtotal DECIMAL(13,2) NOT NULL,discount DECIMAL(13,2) NOT NULL DEFAULT 0,promotion_code VARCHAR(40) NULL,tax_amount DECIMAL(13,2) NOT NULL DEFAULT 0,total DECIMAL(13,2) NOT NULL,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,paid_at DATETIME NULL,completed_at DATETIME NULL,INDEX idx_order_paid(paid_at,status),INDEX idx_order_code(order_code),FOREIGN KEY(user_id) REFERENCES users(id),FOREIGN KEY(customer_id) REFERENCES customers(id),FOREIGN KEY(table_id) REFERENCES dining_tables(id));
 CREATE TABLE order_events(id BIGINT PRIMARY KEY AUTO_INCREMENT,restaurant_id BIGINT NOT NULL,order_id BIGINT NOT NULL,related_order_id BIGINT NULL,user_id BIGINT NOT NULL,event_type VARCHAR(40) NOT NULL,details VARCHAR(500),created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,INDEX idx_order_event_tenant(restaurant_id,order_id,created_at),FOREIGN KEY(restaurant_id) REFERENCES restaurants(id),FOREIGN KEY(order_id) REFERENCES orders(id),FOREIGN KEY(related_order_id) REFERENCES orders(id),FOREIGN KEY(user_id) REFERENCES users(id));
 CREATE TABLE order_details(id BIGINT PRIMARY KEY AUTO_INCREMENT,order_id BIGINT NOT NULL,product_id BIGINT NOT NULL,quantity INT NOT NULL,unit_price DECIMAL(13,2) NOT NULL,note VARCHAR(255),kitchen_status ENUM('WAITING','PREPARING','READY','SERVED') NOT NULL DEFAULT 'WAITING',FOREIGN KEY(order_id) REFERENCES orders(id),FOREIGN KEY(product_id) REFERENCES products(id));
 CREATE TABLE invoices(id BIGINT PRIMARY KEY AUTO_INCREMENT,order_id BIGINT NOT NULL UNIQUE,invoice_code VARCHAR(48) NOT NULL UNIQUE,issued_at DATETIME NOT NULL,FOREIGN KEY(order_id) REFERENCES orders(id));
@@ -137,10 +137,16 @@ INSERT INTO customers(full_name,phone,address,loyalty_points) VALUES('Lê Thu H�
 INSERT INTO suppliers(name,phone) VALUES('Nhà cung cấp nguyên liệu An Phú','0281234567');
 INSERT INTO reservations(table_id,customer_id,created_by,guest_name,phone,party_size,reserved_at,duration_minutes,note) VALUES(1,1,1,'Lê Thu Hà','0912345678',4,DATE_ADD(NOW(),INTERVAL 1 DAY),120,'Bàn trong khu vực yên tĩnh');
 -- Small transaction history for the dashboard and report demo.
-INSERT INTO orders(id,order_code,user_id,customer_id,table_id,status,subtotal,discount,total,created_at,paid_at) VALUES
-(1,'SP-DEMO-001',1,1,NULL,'PAID',115000,0,115000,DATE_SUB(NOW(),INTERVAL 5 DAY),DATE_SUB(NOW(),INTERVAL 5 DAY)),
-(2,'SP-DEMO-002',2,2,NULL,'PAID',106000,0,106000,DATE_SUB(NOW(),INTERVAL 1 DAY),DATE_SUB(NOW(),INTERVAL 1 DAY)),
-(3,'SP-DEMO-003',1,1,NULL,'PAID',80000,0,80000,NOW(),NOW());
+INSERT INTO orders(id,order_code,user_id,customer_id,table_id,status,subtotal,discount,total,created_at,paid_at,completed_at) VALUES
+(1,'SP-DEMO-001',1,1,NULL,'PAID',115000,0,115000,DATE_SUB(NOW(),INTERVAL 5 DAY),DATE_SUB(NOW(),INTERVAL 5 DAY),DATE_SUB(NOW(),INTERVAL 5 DAY)),
+(2,'SP-DEMO-002',2,2,NULL,'PAID',106000,0,106000,DATE_SUB(NOW(),INTERVAL 1 DAY),DATE_SUB(NOW(),INTERVAL 1 DAY),DATE_SUB(NOW(),INTERVAL 1 DAY)),
+(3,'SP-DEMO-003',1,1,NULL,'PAID',80000,0,80000,NOW(),NOW(),NOW());
 INSERT INTO order_details(order_id,product_id,quantity,unit_price) VALUES(1,1,2,35000),(1,3,1,45000),(2,2,1,39000),(2,5,1,32000),(2,1,1,35000),(3,3,1,45000),(3,5,1,35000);
 INSERT INTO payments(order_id,method,amount,status,paid_at) VALUES(1,'CASH',115000,'PAID',DATE_SUB(NOW(),INTERVAL 5 DAY)),(2,'TRANSFER',106000,'PAID',DATE_SUB(NOW(),INTERVAL 1 DAY)),(3,'CASH',80000,'PAID',NOW());
 INSERT INTO invoices(order_id,invoice_code,issued_at) VALUES(1,'HD-DEMO-001',DATE_SUB(NOW(),INTERVAL 5 DAY)),(2,'HD-DEMO-002',DATE_SUB(NOW(),INTERVAL 1 DAY)),(3,'HD-DEMO-003',NOW());
+
+-- Keep paid historical/demo orders closed; new saved orders remain open until completion.
+UPDATE orders
+SET completed_at = COALESCE(paid_at, created_at)
+WHERE status IN ('PAID', 'REFUNDED')
+  AND completed_at IS NULL;

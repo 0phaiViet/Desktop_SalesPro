@@ -35,6 +35,11 @@ public class SalesService {
 
     public long checkout(User user, List<CartLine> lines, String paymentMethod,
                          long customerId, long tableId, BigDecimal discountPercent,BigDecimal taxPercent,int redeemPoints,String promotionCode) throws SQLException {
+        return checkout(user,lines,paymentMethod,customerId,tableId,discountPercent,taxPercent,redeemPoints,promotionCode,null);
+    }
+
+    public long checkout(User user, List<CartLine> lines, String paymentMethod,
+                         long customerId, long tableId, BigDecimal discountPercent,BigDecimal taxPercent,int redeemPoints,String promotionCode,String paymentReference) throws SQLException {
         if (user == null) throw new IllegalArgumentException("Phiên đăng nhập không hợp lệ.");
         if (lines == null || lines.isEmpty()) throw new IllegalArgumentException("Không thể thanh toán đơn hàng rỗng.");
         if (!user.hasPermission("pos.use")) throw new SecurityException("Tài khoản không được sử dụng POS.");
@@ -64,7 +69,7 @@ public class SalesService {
                 BigDecimal total=subtotal.subtract(discount).add(tax);
                 if(customerId!=0)validateCustomer(c,tenantId,customerId);
                 if(redeemPoints>0)reserveLoyalty(c,tenantId,customerId,redeemPoints);
-                long orderId = createPaidOrder(c, user, tenantId, customerId, tableId, subtotal, discount, tax, total,appliedCode);
+                long orderId = createPaidOrder(c, user, tenantId, customerId, tableId, subtotal, discount, tax, total,appliedCode,paymentReference);
                 OrderAuditService.record(c,tenantId,orderId,null,user.id(),"ORDER_CREATED",appliedCode==null?"POS checkout":"Promotion "+appliedCode);
                 for (CartLine line : lines) {
                     insertOrderLine(c, tenantId, orderId, line,prices.get(line.product().id()));
@@ -96,10 +101,11 @@ public class SalesService {
     }
 
     private long createPaidOrder(Connection c, User user,long tenantId, long customerId, long tableId,
-                                 BigDecimal subtotal, BigDecimal discount,BigDecimal tax, BigDecimal total,String promotionCode) throws SQLException {
-        String sql = "INSERT INTO orders(restaurant_id,order_code,user_id,customer_id,table_id,status,subtotal,discount,promotion_code,tax_amount,total,paid_at) VALUES(?,?,?,?,?, 'PAID',?,?,?,?,?,NOW())";
+                                 BigDecimal subtotal, BigDecimal discount,BigDecimal tax, BigDecimal total,String promotionCode,String paymentReference) throws SQLException {
+        String sql = "INSERT INTO orders(restaurant_id,order_code,user_id,customer_id,table_id,status,subtotal,discount,promotion_code,tax_amount,total,paid_at,completed_at) VALUES(?,?,?,?,?, 'PAID',?,?,?,?,?,NOW(),NOW())";
         try (PreparedStatement p = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            p.setLong(1,tenantId);p.setString(2, "SP-" + UUID.randomUUID().toString().substring(0,12).toUpperCase(java.util.Locale.ROOT)); p.setLong(3, user.id());
+            String code=paymentReference==null||paymentReference.isBlank()?"SP-"+UUID.randomUUID().toString().substring(0,12).toUpperCase(java.util.Locale.ROOT):paymentReference;
+            p.setLong(1,tenantId);p.setString(2, code); p.setLong(3, user.id());
             if (customerId == 0) p.setNull(4, Types.BIGINT); else p.setLong(4, customerId);
             if (tableId == 0) p.setNull(5, Types.BIGINT); else p.setLong(5, tableId);
             p.setBigDecimal(6, subtotal); p.setBigDecimal(7, discount);p.setString(8,promotionCode);p.setBigDecimal(9,tax);p.setBigDecimal(10,total);p.executeUpdate();
@@ -110,7 +116,7 @@ public class SalesService {
     private void validateCheckoutTable(Connection c,long tenantId,long tableId)throws SQLException{
         String status;try(PreparedStatement p=c.prepareStatement("SELECT status FROM dining_tables WHERE id=? AND restaurant_id=? AND active=1 FOR UPDATE")){p.setLong(1,tableId);p.setLong(2,tenantId);try(ResultSet r=p.executeQuery()){if(!r.next())throw new SQLException("Bàn không tồn tại trong nhà hàng này hoặc đã ngừng hoạt động.");status=r.getString(1);}}
         if("FREE".equals(status)){try(PreparedStatement p=c.prepareStatement("SELECT id FROM reservations WHERE table_id=? AND restaurant_id=? AND status='BOOKED' AND reserved_at<DATE_ADD(NOW(),INTERVAL 120 MINUTE) AND DATE_ADD(reserved_at,INTERVAL duration_minutes MINUTE)>NOW() LIMIT 1")){p.setLong(1,tableId);p.setLong(2,tenantId);try(ResultSet r=p.executeQuery()){if(r.next())throw new SQLException("Bàn sắp có lịch đặt; hãy chọn bàn khác.");}}return;}
-        if("RESERVED".equals(status)){try(PreparedStatement p=c.prepareStatement("SELECT id FROM reservations r WHERE r.table_id=? AND r.restaurant_id=? AND r.status='SEATED' AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.table_id=r.table_id AND o.restaurant_id=r.restaurant_id AND o.status='OPEN') LIMIT 1")){p.setLong(1,tableId);p.setLong(2,tenantId);try(ResultSet r=p.executeQuery()){if(r.next())return;}}}
+        if("RESERVED".equals(status)){try(PreparedStatement p=c.prepareStatement("SELECT id FROM reservations r WHERE r.table_id=? AND r.restaurant_id=? AND r.status='SEATED' AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.table_id=r.table_id AND o.restaurant_id=r.restaurant_id AND (o.status='OPEN' OR (o.status='PAID' AND o.completed_at IS NULL))) LIMIT 1")){p.setLong(1,tableId);p.setLong(2,tenantId);try(ResultSet r=p.executeQuery()){if(r.next())return;}}}
         throw new SQLException("Bàn hiện không thể nhận đơn.");
     }
 
@@ -169,7 +175,8 @@ public class SalesService {
     }
 
     public void refund(User actor, long orderId, String reason) throws SQLException {
-        if (actor == null || !actor.hasPermission("refunds.manage")) throw new SecurityException("Tài khoản không được hoàn tiền.");
+        if (actor == null || "STAFF".equals(actor.role()) || !Set.of("ADMIN", "MANAGER").contains(actor.role()) || !actor.hasPermission("refunds.manage"))
+            throw new SecurityException("Chỉ ADMIN hoặc MANAGER có quyền hoàn tiền.");
         if (reason == null || reason.isBlank()) throw new IllegalArgumentException("Cần nhập lý do hoàn tiền.");
         long tenantId=requireTenant(actor);
         try (Connection c = Database.getConnection()) {

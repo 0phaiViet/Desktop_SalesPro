@@ -28,6 +28,9 @@ public class CatalogService {
 
     public List<String> columns(String key) { return List.of(spec(key).labels()); }
 
+    /** Editable catalog queries include the database ID before their displayed fields. */
+    public int displayValueOffset(String key) { return spec(key).fields().length == 0 ? 0 : 1; }
+
     public List<List<Object>> list(User actor, String key) {
         requireRead(actor,key);
         long tenant = tenant(actor);
@@ -57,7 +60,7 @@ public class CatalogService {
     public void setTableStatus(User actor, long tableId, String status) throws SQLException {
         require(actor, "tables.manage");
         if (!Set.of("FREE", "SERVING", "RESERVED").contains(status)) throw new IllegalArgumentException("Trạng thái bàn không hợp lệ.");
-        String sql="UPDATE dining_tables t SET status=? WHERE id=? AND restaurant_id=? AND active=1 AND (?<>'FREE' OR (NOT EXISTS(SELECT 1 FROM orders o WHERE o.table_id=t.id AND o.restaurant_id=t.restaurant_id AND o.status='OPEN') AND NOT EXISTS(SELECT 1 FROM reservations r WHERE r.table_id=t.id AND r.restaurant_id=t.restaurant_id AND r.status='SEATED')))";
+        String sql="UPDATE dining_tables t SET status=? WHERE id=? AND restaurant_id=? AND active=1 AND (?<>'FREE' OR (NOT EXISTS(SELECT 1 FROM orders o WHERE o.table_id=t.id AND o.restaurant_id=t.restaurant_id AND (o.status='OPEN' OR (o.status='PAID' AND o.completed_at IS NULL))) AND NOT EXISTS(SELECT 1 FROM reservations r WHERE r.table_id=t.id AND r.restaurant_id=t.restaurant_id AND r.status='SEATED')))";
         try (Connection c = Database.getConnection(); PreparedStatement p = c.prepareStatement(sql)) {
             p.setString(1, status); p.setLong(2, tableId); p.setLong(3, tenant(actor));p.setString(4,status);
             if (p.executeUpdate() != 1) throw new SQLException("Không tìm thấy bàn trong nhà hàng này hoặc bàn đang có đơn/khách.");

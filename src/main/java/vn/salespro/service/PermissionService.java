@@ -10,10 +10,6 @@ import java.util.Set;
 
 public class PermissionService {
     public record Grant(String code, String name, String module, boolean granted) {}
-    private static final Set<String> STAFF_FORBIDDEN = Set.of(
-            "menu.manage", "inventory.manage", "recipes.manage", "employees.manage", "accounts.manage",
-            "suppliers.manage", "purchases.manage", "reports.view", "settings.manage", "assets.manage", "promotions.manage");
-
     public List<Grant> listForRole(User actor, String roleCode) throws SQLException {
         requireAdmin(actor);
         if (!Set.of("MANAGER", "STAFF").contains(roleCode)) throw new IllegalArgumentException("Chỉ cấu hình quyền cho MANAGER hoặc STAFF.");
@@ -36,8 +32,8 @@ public class PermissionService {
         if (!Set.of("MANAGER", "STAFF").contains(roleCode)) throw new IllegalArgumentException("Không thể thay đổi quyền ADMIN.");
         if (codes == null) throw new IllegalArgumentException("Danh sách quyền không hợp lệ.");
         if (codes.contains("restaurants.manage")) throw new IllegalArgumentException("Quyền quản lý nhà hàng chỉ dành cho SUPER ADMIN.");
-        if ("STAFF".equals(roleCode) && codes.stream().anyMatch(STAFF_FORBIDDEN::contains))
-            throw new IllegalArgumentException("STAFF không thể được cấp quyền quản lý menu, kho, cung ứng, nhân sự, cài đặt hoặc báo cáo tài chính.");
+        if ("STAFF".equals(roleCode) && codes.stream().anyMatch(code -> User.isStaffRestrictedPermission(roleCode, code)))
+            throw new IllegalArgumentException("STAFF không thể được cấp quyền quản lý menu, kho, cung ứng, nhân sự, cài đặt, báo cáo tài chính hoặc hoàn tiền.");
         try (Connection c = Database.getConnection()) {
             c.setAutoCommit(false);
             try {

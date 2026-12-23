@@ -12,6 +12,17 @@ import java.util.Set;
 public class RestaurantService {
     public record Restaurant(long id, String code, String name, String businessType,
                              String phone, String address, boolean active) {}
+    public record PlatformSummary(long total, long active, long locked, long newThisMonth) {}
+
+    public PlatformSummary summary(User actor) throws SQLException {
+        requirePlatformAdmin(actor);
+        String sql = "SELECT COUNT(*),COALESCE(SUM(active=1),0),COALESCE(SUM(active=0),0),"
+                + "COALESCE(SUM(created_at>=DATE_FORMAT(CURRENT_DATE,'%Y-%m-01')),0) FROM restaurants";
+        try (Connection c = Database.getConnection(); Statement s = c.createStatement(); ResultSet r = s.executeQuery(sql)) {
+            if (!r.next()) throw new SQLException("Không tải được tổng quan nền tảng.");
+            return new PlatformSummary(r.getLong(1), r.getLong(2), r.getLong(3), r.getLong(4));
+        }
+    }
 
     public List<Restaurant> list(User actor) throws SQLException {
         requirePlatformAdmin(actor);
@@ -67,6 +78,17 @@ public class RestaurantService {
             p.setString(4, blankToNull(phone)); p.setString(5, blankToNull(address)); p.setBoolean(6, active);
             if (id != 0) p.setLong(7, id);
             if (p.executeUpdate() != 1) throw new SQLException("Không lưu được nhà hàng.");
+        }
+    }
+
+    public void setActive(User actor, long id, boolean active) throws SQLException {
+        requirePlatformAdmin(actor);
+        try (Connection c = Database.getConnection();
+             PreparedStatement p = c.prepareStatement("UPDATE restaurants SET active=? WHERE id=? AND restaurant_code<>'SALESPRO-DEFAULT'")) {
+            p.setBoolean(1, active);
+            p.setLong(2, id);
+            if (p.executeUpdate() != 1)
+                throw new SQLException("Không tìm thấy nhà hàng hoặc không thể khóa nhà hàng mặc định.");
         }
     }
 

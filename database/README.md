@@ -17,3 +17,5 @@ The update migrations do not delete user accounts or reset passwords. Migration 
 For installations migrated through v9, run `database/update-migration-v10.sql` to add ingredient expiry dates and the upcoming-expiry dashboard/report fields.
 
 For an existing database with the original sample admin hash, run `database/update-migration-v11.sql`. It repairs only that exact old hash; the sample login remains `admin` / `admin123`.
+
+For an existing database migrated through v11, run `database/update-migration-v12.sql`. It separates payment from order completion and marks historical paid/refunded orders as already completed.
