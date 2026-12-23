@@ -1,4 +1,5 @@
-target/
+target/*
+!target/salespro-1.0.0.jar
 .idea/
 *.iml
 *.log
