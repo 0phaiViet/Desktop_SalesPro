@@ -43,7 +43,6 @@ INSERT INTO roles(code,name) VALUES('SUPER_ADMIN','Quản trị toàn hệ thố
 INSERT INTO restaurants(restaurant_code,name,business_type) VALUES('SALESPRO-DEFAULT','SalesPro - Nhà hàng mặc định','RESTAURANT');
 INSERT INTO restaurant_assets(restaurant_id,name,asset_type,location,status,notes) SELECT id,'Máy pha cà phê','Thiết bị','Quầy bar','ACTIVE','Dữ liệu mẫu' FROM restaurants WHERE restaurant_code='SALESPRO-DEFAULT';
 INSERT INTO promotions(restaurant_id,code,name,discount_percent,minimum_order,starts_at,ends_at,active) SELECT id,'SALESPRO10','Ưu đãi khai trương',10,100000,NOW(),DATE_ADD(NOW(),INTERVAL 1 YEAR),TRUE FROM restaurants WHERE restaurant_code='SALESPRO-DEFAULT';
-INSERT INTO app_settings(restaurant_id,setting_key,setting_value) SELECT id,'payment_methods','CASH,TRANSFER' FROM restaurants WHERE restaurant_code='SALESPRO-DEFAULT' ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value);
 -- Restaurant ownership is indexed on every operational table. New rows default
 -- to the initial tenant for backward-compatible bootstrap; tenant-aware services
 -- must pass the authenticated tenant id explicitly.
@@ -70,6 +69,7 @@ ALTER TABLE work_shifts ADD COLUMN restaurant_id BIGINT NOT NULL DEFAULT 1, ADD 
 ALTER TABLE loyalty_transactions ADD COLUMN restaurant_id BIGINT NOT NULL DEFAULT 1, ADD INDEX idx_loyalty_restaurant(restaurant_id,customer_id);
 ALTER TABLE app_settings ADD COLUMN restaurant_id BIGINT NOT NULL DEFAULT 1;
 ALTER TABLE app_settings DROP PRIMARY KEY, ADD PRIMARY KEY(restaurant_id,setting_key);
+INSERT INTO app_settings(restaurant_id,setting_key,setting_value) SELECT id,'payment_methods','CASH,TRANSFER' FROM restaurants WHERE restaurant_code='SALESPRO-DEFAULT' ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value);
 ALTER TABLE categories DROP INDEX name, ADD UNIQUE KEY uq_category_tenant_name(restaurant_id,name);
 ALTER TABLE dining_tables DROP INDEX table_code, ADD UNIQUE KEY uq_table_tenant_code(restaurant_id,table_code);
 ALTER TABLE employees ADD CONSTRAINT fk_employees_restaurant FOREIGN KEY(restaurant_id) REFERENCES restaurants(id);
