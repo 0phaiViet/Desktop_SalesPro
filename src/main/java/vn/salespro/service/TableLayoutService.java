@@ -41,6 +41,28 @@ public class TableLayoutService {
         }
     }
 
+    public List<String> areas(User actor) throws SQLException {
+        long tenant = tenant(actor, true);
+        List<String> areas = new ArrayList<>();
+        try (Connection c = Database.getConnection(); PreparedStatement p = c.prepareStatement(
+                "SELECT name FROM restaurant_areas WHERE restaurant_id=? AND active=1 ORDER BY area_type,name")) {
+            p.setLong(1, tenant);
+            try (ResultSet r = p.executeQuery()) { while (r.next()) areas.add(r.getString(1)); }
+        }
+        return areas;
+    }
+
+    public void moveToArea(User actor, long tableId, String area) throws SQLException {
+        long tenant = tenant(actor, true);
+        if (area == null || area.isBlank()) throw new IllegalArgumentException("Chọn khu vực đích.");
+        String sql = "UPDATE dining_tables t SET area=? WHERE t.id=? AND t.restaurant_id=? AND t.active=1 "
+                + "AND EXISTS(SELECT 1 FROM restaurant_areas a WHERE a.restaurant_id=t.restaurant_id AND a.name=? AND a.active=1)";
+        try (Connection c = Database.getConnection(); PreparedStatement p = c.prepareStatement(sql)) {
+            p.setString(1, area.trim()); p.setLong(2, tableId); p.setLong(3, tenant); p.setString(4, area.trim());
+            if (p.executeUpdate() != 1) throw new SQLException("Không tìm thấy bàn hoặc khu vực đích không còn hoạt động.");
+        }
+    }
+
     public static void validatePosition(double x, double y) {
         if (!Double.isFinite(x) || !Double.isFinite(y) || x < 8 || y < 8 || x > 3900 || y > 3900)
             throw new IllegalArgumentException("Vị trí bàn không hợp lệ.");
