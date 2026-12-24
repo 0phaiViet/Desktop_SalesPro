@@ -22,8 +22,8 @@ public class CatalogService {
             Map.entry("tables", new Spec("dining_tables", "id", new String[]{"table_code", "area"}, new String[]{"Mã bàn", "Khu vực"}, "SELECT id,table_code,area,status FROM dining_tables WHERE restaurant_id=? AND active=1 ORDER BY area,table_code")),
             Map.entry("inventory_history", new Spec("inventory_transactions", "id", new String[]{}, new String[]{"ID", "Nguyên liệu", "Loại", "Số lượng", "Tham chiếu", "Ngày ghi nhận", "Nhân viên"}, "SELECT t.id,i.name,t.kind,t.quantity,CONCAT(COALESCE(t.reference_type,''),' ',COALESCE(t.reference_id,'')),t.created_at,u.full_name FROM inventory_transactions t JOIN ingredients i ON i.id=t.ingredient_id AND i.restaurant_id=t.restaurant_id JOIN users u ON u.id=t.user_id AND u.restaurant_id=t.restaurant_id WHERE t.restaurant_id=? ORDER BY t.id DESC LIMIT 1000")),
             Map.entry("order_events", new Spec("order_events", "id", new String[]{}, new String[]{"ID", "M\u00e3 \u0111\u01a1n", "Nh\u00e2n vi\u00ean", "Thao t\u00e1c", "Chi ti\u1ebft", "Th\u1eddi gian"}, "SELECT e.id,o.order_code,u.full_name,e.event_type,e.details,e.created_at FROM order_events e JOIN orders o ON o.id=e.order_id AND o.restaurant_id=e.restaurant_id JOIN users u ON u.id=e.user_id AND u.restaurant_id=e.restaurant_id WHERE e.restaurant_id=? ORDER BY e.id DESC LIMIT 1000")),
-            Map.entry("orders", new Spec("orders", "id", new String[]{}, new String[]{"Mã", "Mã đơn hàng", "Trạng thái", "Tổng tiền", "Thanh toán lúc", "Nhân viên"}, "SELECT o.id,o.order_code,o.status,o.total,o.paid_at,u.full_name FROM orders o JOIN users u ON u.id=o.user_id AND u.restaurant_id=o.restaurant_id WHERE o.restaurant_id=? ORDER BY o.id DESC LIMIT 500")),
-            Map.entry("invoices", new Spec("invoices", "id", new String[]{}, new String[]{"Mã", "Mã hóa đơn", "Đơn hàng", "Tổng tiền", "Ngày phát hành", "Trạng thái", "Order ID"}, "SELECT i.id,i.invoice_code,o.order_code,o.total,i.issued_at,o.status,o.id FROM invoices i JOIN orders o ON o.id=i.order_id AND o.restaurant_id=i.restaurant_id WHERE i.restaurant_id=? ORDER BY i.id DESC LIMIT 500"))
+            Map.entry("orders", new Spec("orders", "id", new String[]{}, new String[]{"Mã", "Mã đơn hàng", "Trạng thái", "Tổng tiền", "Thanh toán lúc", "Nhân viên", "Hình thức thanh toán"}, "SELECT o.id,o.order_code,o.status,o.total,o.paid_at,u.full_name,COALESCE((SELECT p.method FROM payments p WHERE p.order_id=o.id AND p.restaurant_id=o.restaurant_id ORDER BY p.id DESC LIMIT 1),'') FROM orders o JOIN users u ON u.id=o.user_id AND u.restaurant_id=o.restaurant_id WHERE o.restaurant_id=? ORDER BY o.id DESC LIMIT 500")),
+            Map.entry("invoices", new Spec("invoices", "id", new String[]{}, new String[]{"Mã", "Mã hóa đơn", "Đơn hàng", "Tổng tiền", "Ngày phát hành", "Trạng thái", "Order ID", "Hình thức thanh toán"}, "SELECT i.id,i.invoice_code,o.order_code,o.total,i.issued_at,o.status,o.id,COALESCE((SELECT p.method FROM payments p WHERE p.order_id=o.id AND p.restaurant_id=o.restaurant_id ORDER BY p.id DESC LIMIT 1),'') FROM invoices i JOIN orders o ON o.id=i.order_id AND o.restaurant_id=i.restaurant_id WHERE i.restaurant_id=? ORDER BY i.id DESC LIMIT 500"))
     );
 
     public List<String> columns(String key) { return List.of(spec(key).labels()); }
@@ -91,8 +91,15 @@ public class CatalogService {
     public void delete(User actor, String key, long id) throws SQLException {
         require(actor, permissionFor(key)); Spec s = spec(key);
         if (s.fields().length == 0) throw new IllegalArgumentException("Danh sách này chỉ xem được.");
-        try (Connection c = Database.getConnection(); PreparedStatement p = c.prepareStatement("UPDATE " + s.table() + " SET active=0 WHERE " + s.id() + "=? AND restaurant_id=?")) {
-            p.setLong(1, id); p.setLong(2, tenant(actor)); if (p.executeUpdate() != 1) throw new SQLException("Không tìm thấy bản ghi trong nhà hàng này.");
+        String sql = "UPDATE " + s.table() + " SET active=0 WHERE " + s.id() + "=? AND restaurant_id=?";
+        if ("tables".equals(key)) sql = "UPDATE dining_tables t SET active=0 WHERE t.id=? AND t.restaurant_id=? AND t.active=1"
+                + " AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.table_id=t.id AND o.restaurant_id=t.restaurant_id AND (o.status='OPEN' OR (o.status='PAID' AND o.completed_at IS NULL)))"
+                + " AND NOT EXISTS(SELECT 1 FROM reservations r WHERE r.table_id=t.id AND r.restaurant_id=t.restaurant_id AND r.status IN ('BOOKED','SEATED'))";
+        try (Connection c = Database.getConnection(); PreparedStatement p = c.prepareStatement(sql)) {
+            p.setLong(1, id); p.setLong(2, tenant(actor));
+            if (p.executeUpdate() != 1) throw new SQLException("tables".equals(key)
+                    ? "Không thể xóa bàn đang có đơn hoặc lịch đặt; hãy xử lý các mục này trước."
+                    : "Không tìm thấy bản ghi trong nhà hàng này.");
         }
     }
 
