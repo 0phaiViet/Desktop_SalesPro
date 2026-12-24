@@ -11,6 +11,31 @@ import java.util.*;
 public class OpenOrderService {
     private long tenant(User actor){if(actor==null||actor.restaurantId()==null||actor.isSuperAdmin())throw new SecurityException("Tài khoản cần thuộc một nhà hàng.");return actor.restaurantId();}
     public record OpenOrder(long id,String code,String table,String customer,BigDecimal total,Timestamp createdAt,String paymentStatus){}
+    public record TableOrderLine(String product,int quantity,BigDecimal unitPrice,String note,String kitchenStatus){}
+    public record TableOrder(String code,String paymentStatus,BigDecimal total,List<TableOrderLine> items){}
+
+    public List<TableOrder> forTable(User actor,long tableId)throws SQLException{
+        if(actor==null||(!actor.hasPermission("pos.use")&&!actor.hasPermission("orders.view")))throw new SecurityException("Tài khoản không được xem đơn tại bàn.");
+        long restaurantId=tenant(actor);List<TableOrder> orders=new ArrayList<>();
+        String sql="SELECT o.id,o.order_code,o.status,o.total,COALESCE((SELECT p.status FROM payments p WHERE p.order_id=o.id AND p.restaurant_id=o.restaurant_id ORDER BY p.id DESC LIMIT 1),'') FROM orders o WHERE o.table_id=? AND o.restaurant_id=? AND (o.status='OPEN' OR (o.status='PAID' AND o.completed_at IS NULL)) ORDER BY o.created_at,o.id";
+        try(Connection c=Database.getConnection();PreparedStatement p=c.prepareStatement(sql)){
+            p.setLong(1,tableId);p.setLong(2,restaurantId);
+            try(ResultSet r=p.executeQuery()){
+                while(r.next()){
+                    long orderId=r.getLong(1);String state=r.getString(3),payment=r.getString(5);
+                    String paymentLabel="OPEN".equals(state)?("PAID".equals(payment)?"Đã thanh toán":"Chưa thanh toán"):"REFUNDED".equals(payment)?"Đã hoàn tiền":"Đã thanh toán";
+                    List<TableOrderLine> items=new ArrayList<>();
+                    try(PreparedStatement lines=c.prepareStatement("SELECT p.name,d.quantity,d.unit_price,d.note,d.kitchen_status FROM order_details d JOIN products p ON p.id=d.product_id AND p.restaurant_id=d.restaurant_id WHERE d.order_id=? AND d.restaurant_id=? ORDER BY d.id")){
+                        lines.setLong(1,orderId);lines.setLong(2,restaurantId);
+                        try(ResultSet item=lines.executeQuery()){while(item.next())items.add(new TableOrderLine(item.getString(1),item.getInt(2),item.getBigDecimal(3),item.getString(4),item.getString(5)));}
+                    }
+                    orders.add(new TableOrder(r.getString(2),paymentLabel,r.getBigDecimal(4),List.copyOf(items)));
+                }
+            }
+        }
+        return orders;
+    }
+
     public long saveDraft(User user,List<CartLine> lines,long customerId,long tableId,BigDecimal discountPercent,BigDecimal taxPercent)throws SQLException{
         return saveDraft(user,lines,customerId,tableId,discountPercent,taxPercent,null);
     }

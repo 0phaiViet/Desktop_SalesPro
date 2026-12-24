@@ -13,7 +13,7 @@ Các thư viện chính: JavaFX 21, MySQL Connector/J 9, Apache POI (Excel), PDF
 
 ## Cài đặt và chạy
 
-1. Trên máy mới, mở `database/salespro.sql` trong MySQL Workbench và chạy toàn bộ file. Đây là file SQL đầy đủ duy nhất: tạo schema hiện tại và dữ liệu mẫu, gồm tài khoản `superadmin`, `admin` và `staff`. Script xóa rồi tạo lại các bảng SalesPro, vì vậy chỉ chạy trên database mới hoặc database có thể đặt lại.
+1. Trên máy mới, mở `database/salespro.sql` trong MySQL Workbench và chạy toàn bộ file đúng một lần. File này đã bao gồm schema SalesPro hiện tại (đến v13, có trường lương nhân viên) và dữ liệu mẫu với tài khoản `superadmin`, `admin` và `staff`; máy mới không cần chạy thêm migration. Script xóa rồi tạo lại các bảng SalesPro, vì vậy chỉ chạy trên database mới hoặc database có thể đặt lại.
 
     Với database SalesPro đang có cần giữ dữ liệu, không chạy `salespro.sql`: chỉ chạy các migration có phiên bản cao hơn schema hiện tại, theo thứ tự. Nếu database đã chạy đến v4 thì chỉ chạy `database/update-migration-v5.sql` để bổ sung tọa độ sơ đồ bàn. Không migration nào xóa hoặc đặt lại mật khẩu user.
     For a database already migrated through v5, run `database/update-migration-v6.sql` to add kitchen item workflow states.

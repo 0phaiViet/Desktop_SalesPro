@@ -3,19 +3,20 @@ package vn.salespro.service;
 import vn.salespro.config.Database;
 import vn.salespro.model.User;
 import vn.salespro.util.PasswordHasher;
+import java.math.BigDecimal;
 import java.sql.*;
 import java.util.*;
 
 public class AccountService {
     public record Account(long id,String username,String fullName,String role,Long employeeId,boolean active){}
     public record Employee(long id,String name){}
-    public record Profile(String fullName,String username,String role,String phone,Long employeeId){}
+    public record Profile(String fullName,String username,String role,String phone,Long employeeId,BigDecimal salary){}
     public Profile profile(User actor)throws SQLException{
         if(actor==null)throw new SecurityException("Sign in is required.");
-        String sql="SELECT u.full_name,u.username,r.code,e.phone,u.employee_id FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN employees e ON e.id=u.employee_id AND e.restaurant_id=u.restaurant_id WHERE u.id=? AND u.restaurant_id <=> ? AND u.active=1";
+        String sql="SELECT u.full_name,u.username,r.code,e.phone,u.employee_id,e.salary FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN employees e ON e.id=u.employee_id AND e.restaurant_id=u.restaurant_id WHERE u.id=? AND u.restaurant_id <=> ? AND u.active=1";
         try(Connection c=Database.getConnection();PreparedStatement p=c.prepareStatement(sql)){
             p.setLong(1,actor.id());if(actor.restaurantId()==null)p.setNull(2,Types.BIGINT);else p.setLong(2,actor.restaurantId());
-            try(ResultSet r=p.executeQuery()){if(!r.next())throw new SQLException("Profile not found.");long employeeId=r.getLong(5);boolean noEmployee=r.wasNull();return new Profile(r.getString(1),r.getString(2),r.getString(3),r.getString(4),noEmployee?null:employeeId);}
+            try(ResultSet r=p.executeQuery()){if(!r.next())throw new SQLException("Profile not found.");long employeeId=r.getLong(5);boolean noEmployee=r.wasNull();return new Profile(r.getString(1),r.getString(2),r.getString(3),r.getString(4),noEmployee?null:employeeId,r.getBigDecimal(6));}
         }
     }
     public void updateOwnProfile(User actor,String fullName,String phone)throws SQLException{

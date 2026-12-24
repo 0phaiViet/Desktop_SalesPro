@@ -1,4 +1,4 @@
--- Full SalesPro install and sample data for a new/demo database, including schema through migration v12.
+-- Full SalesPro install and sample data for a new/demo database, including schema through migration v13 (staff salary).
 -- This is the only SQL file needed for a fresh clone. It DROPS existing SalesPro tables.
 -- Run only on a new/empty database or when intentionally resetting all data.
 CREATE DATABASE IF NOT EXISTS salespro CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -14,7 +14,7 @@ CREATE TABLE restaurant_assets(id BIGINT PRIMARY KEY AUTO_INCREMENT,restaurant_i
 CREATE TABLE promotions(id BIGINT PRIMARY KEY AUTO_INCREMENT,restaurant_id BIGINT NOT NULL,code VARCHAR(40) NOT NULL,name VARCHAR(120) NOT NULL,discount_percent DECIMAL(5,2) NOT NULL,minimum_order DECIMAL(13,2) NOT NULL DEFAULT 0,starts_at DATETIME NOT NULL,ends_at DATETIME NOT NULL,active BOOLEAN NOT NULL DEFAULT TRUE,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE KEY uq_promotion_tenant_code(restaurant_id,code),INDEX idx_promotion_active(restaurant_id,active,starts_at,ends_at),FOREIGN KEY(restaurant_id) REFERENCES restaurants(id));
 CREATE TABLE permissions(code VARCHAR(50) PRIMARY KEY,name VARCHAR(100) NOT NULL,module_name VARCHAR(80) NOT NULL);
 CREATE TABLE role_permissions(role_id BIGINT NOT NULL,permission_code VARCHAR(50) NOT NULL,PRIMARY KEY(role_id,permission_code),FOREIGN KEY(role_id) REFERENCES roles(id),FOREIGN KEY(permission_code) REFERENCES permissions(code));
-CREATE TABLE employees(id BIGINT PRIMARY KEY AUTO_INCREMENT,full_name VARCHAR(120) NOT NULL,phone VARCHAR(25),position VARCHAR(80),active BOOLEAN NOT NULL DEFAULT TRUE,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE employees(id BIGINT PRIMARY KEY AUTO_INCREMENT,full_name VARCHAR(120) NOT NULL,phone VARCHAR(25),position VARCHAR(80),salary DECIMAL(13,2) NOT NULL DEFAULT 0,active BOOLEAN NOT NULL DEFAULT TRUE,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE customers(id BIGINT PRIMARY KEY AUTO_INCREMENT,full_name VARCHAR(120) NOT NULL,phone VARCHAR(25),address VARCHAR(255),loyalty_points INT NOT NULL DEFAULT 0,active BOOLEAN NOT NULL DEFAULT TRUE,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,INDEX idx_customer_phone(phone),INDEX idx_customer_name(full_name));
 CREATE TABLE categories(id BIGINT PRIMARY KEY AUTO_INCREMENT,name VARCHAR(80) NOT NULL UNIQUE,active BOOLEAN NOT NULL DEFAULT TRUE);
 CREATE TABLE dining_tables(id BIGINT PRIMARY KEY AUTO_INCREMENT,table_code VARCHAR(32) NOT NULL UNIQUE,area VARCHAR(80) NOT NULL,status ENUM('FREE','SERVING','RESERVED') NOT NULL DEFAULT 'FREE',layout_x DECIMAL(8,2) NULL,layout_y DECIMAL(8,2) NULL,active BOOLEAN NOT NULL DEFAULT TRUE);

@@ -18,7 +18,7 @@ public class CatalogService {
             Map.entry("customers", new Spec("customers", "id", new String[]{"full_name", "phone", "address"}, new String[]{"Họ tên", "Điện thoại", "Địa chỉ"}, "SELECT id,full_name,phone,address,loyalty_points FROM customers WHERE restaurant_id=? AND active=1 ORDER BY id DESC")),
             Map.entry("suppliers", new Spec("suppliers", "id", new String[]{"name", "phone", "address"}, new String[]{"Nhà cung cấp", "Điện thoại", "Địa chỉ"}, "SELECT id,name,phone,address FROM suppliers WHERE restaurant_id=? AND active=1 ORDER BY name")),
             Map.entry("ingredients", new Spec("ingredients", "id", new String[]{"name", "unit", "quantity", "minimum_quantity", "expiry_date"}, new String[]{"Nguy\u00ean li\u1ec7u", "\u0110\u01a1n v\u1ecb", "T\u1ed3n kho", "M\u1ee9c t\u1ed1i thi\u1ec3u", "H\u1ea1n s\u1eed d\u1ee5ng (YYYY-MM-DD)"}, "SELECT id,name,unit,quantity,minimum_quantity,expiry_date FROM ingredients WHERE restaurant_id=? AND active=1 ORDER BY name")),
-            Map.entry("employees", new Spec("employees", "id", new String[]{"full_name", "phone", "position"}, new String[]{"Họ tên", "Điện thoại", "Chức vụ"}, "SELECT id,full_name,phone,position FROM employees WHERE restaurant_id=? AND active=1 ORDER BY id DESC")),
+            Map.entry("employees", new Spec("employees", "id", new String[]{"full_name", "phone", "position", "salary"}, new String[]{"Họ tên", "Điện thoại", "Chức vụ", "Lương cơ bản (₫)"}, "SELECT id,full_name,phone,position,salary FROM employees WHERE restaurant_id=? AND active=1 ORDER BY id DESC")),
             Map.entry("tables", new Spec("dining_tables", "id", new String[]{"table_code", "area"}, new String[]{"Mã bàn", "Khu vực"}, "SELECT id,table_code,area,status FROM dining_tables WHERE restaurant_id=? AND active=1 ORDER BY area,table_code")),
             Map.entry("inventory_history", new Spec("inventory_transactions", "id", new String[]{}, new String[]{"ID", "Nguyên liệu", "Loại", "Số lượng", "Tham chiếu", "Ngày ghi nhận", "Nhân viên"}, "SELECT t.id,i.name,t.kind,t.quantity,CONCAT(COALESCE(t.reference_type,''),' ',COALESCE(t.reference_id,'')),t.created_at,u.full_name FROM inventory_transactions t JOIN ingredients i ON i.id=t.ingredient_id AND i.restaurant_id=t.restaurant_id JOIN users u ON u.id=t.user_id AND u.restaurant_id=t.restaurant_id WHERE t.restaurant_id=? ORDER BY t.id DESC LIMIT 1000")),
             Map.entry("order_events", new Spec("order_events", "id", new String[]{}, new String[]{"ID", "M\u00e3 \u0111\u01a1n", "Nh\u00e2n vi\u00ean", "Thao t\u00e1c", "Chi ti\u1ebft", "Th\u1eddi gian"}, "SELECT e.id,o.order_code,u.full_name,e.event_type,e.details,e.created_at FROM order_events e JOIN orders o ON o.id=e.order_id AND o.restaurant_id=e.restaurant_id JOIN users u ON u.id=e.user_id AND u.restaurant_id=e.restaurant_id WHERE e.restaurant_id=? ORDER BY e.id DESC LIMIT 1000")),
@@ -73,6 +73,14 @@ public class CatalogService {
         } else require(actor, permissionFor(key));
         if ("promotions".equals(key)) values = validatePromotion(values);
         if ("ingredients".equals(key) && values != null && values.size() == 5 && values.get(4) != null && !values.get(4).isBlank()) java.time.LocalDate.parse(values.get(4).trim());
+        if ("employees".equals(key) && values != null && values.size() == 4) {
+            List<String> normalized = new ArrayList<>(values);
+            BigDecimal salary = normalized.get(3) == null || normalized.get(3).isBlank()
+                    ? BigDecimal.ZERO : new BigDecimal(normalized.get(3).trim());
+            if (salary.signum() < 0) throw new IllegalArgumentException("Lương không được âm.");
+            normalized.set(3, salary.toPlainString());
+            values = normalized;
+        }
         Spec s = spec(key); long tenant = tenant(actor);
         if (s.fields().length == 0) throw new IllegalArgumentException("Danh sách này chỉ xem được.");
         if (values.size() != s.fields().length) throw new IllegalArgumentException("Thiếu dữ liệu.");
